@@ -30,10 +30,11 @@ async function renderCalendrier(){
   const ids=eqs.map(t=>t.id);
   el.innerHTML='<div class="spin"></div>';
   const finExcl=new Date(jours[6]);finExcl.setDate(finExcl.getDate()+1);
-  const [m,an,,trn,ins,mesIns]=await Promise.all([
-    ids.length?sb.from('matches').select('id,team_id,date,adversaire,lieu,statut').in('team_id',ids).gte('date',jours[0].toISOString()).lt('date',finExcl.toISOString()).order('date'):{data:[]},
+  const [m,an,,,trn,ins,mesIns]=await Promise.all([
+    ids.length?sb.from('matches').select('id,team_id,date,adversaire,lieu,statut,terrain_id').in('team_id',ids).gte('date',jours[0].toISOString()).lt('date',finExcl.toISOString()).order('date'):{data:[]},
     sb.from('annonces').select('id,team_id,annonce_creneaux(jour,heure_debut,heure_fin,statut)').eq('club_id',calClub).eq('statut','publiee'),
     typeof prMajCompte==='function'?prMajCompte():null,
+    typeof terCharger==='function'?terCharger(calClub):null,   // noms des terrains (terrains.js)
     // Tournois de la semaine (organisés par le club, ou avec une de nos équipes acceptée) ;
     // erreur ignorée tant que le module Tournois n'est pas installé dans la base
     sb.from('tournois').select('id,nom,jour,club_id,tournoi_tableaux(nom,tournoi_equipes(team_id,libre))').gte('jour',debut).lte('jour',fin),
@@ -50,7 +51,7 @@ async function renderCalendrier(){
     // Match cliquable → fiche du match (bascule sur l'équipe, comme depuis l'accueil du club) :
     // demandé au test du 2026-11-20, seuls les propositions et tournois s'ouvraient
     (m.data||[]).filter(x=>x.team_id===t.id&&calIso(new Date(x.date))===iso).forEach(x=>items.push({k:h(x.date),html:
-      `<div class="cal-it ${x.lieu==='domicile'?'dom':'ext'}${x.statut==='termine'?' fini':''}" onclick="clubOuvrirMatch('${x.team_id}','${x.id}')">${h(x.date)} ${x.lieu==='domicile'?'🏠':'✈️'} ${esc(x.adversaire)}</div>`}));
+      `<div class="cal-it ${x.lieu==='domicile'?'dom':'ext'}${x.statut==='termine'?' fini':''}" onclick="clubOuvrirMatch('${x.team_id}','${x.id}')">${h(x.date)} ${x.lieu==='domicile'?'🏠':'✈️'} ${esc(x.adversaire)}${x.terrain_id&&typeof terNom==='function'?` <span class="cal-ter">📍 ${esc(terNom(terCache[calClub],x.terrain_id))}</span>`:''}</div>`}));
     props.forEach(p=>{
       const mien=p.cote==='annonceur'?p.equipe_annonceur_id:p.equipe_proposante_id;if(mien!==t.id||p.jour!==iso)return;
       const autre=p.cote==='annonceur'?`${p.club_proposant} ${p.equipe_proposante}`:`${p.club_annonceur} ${p.equipe_annonceur}`;
