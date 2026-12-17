@@ -59,21 +59,28 @@ function prOuvrirForm(annonceId){
   const lieuDef=a.lieu==='domicile'?'annonceur':a.lieu==='exterieur'?'proposant':'annonceur';
   document.getElementById('prop-body').innerHTML=`
     <div class="mt">Proposer un match</div>
-    ${choix?`<div class="fg"><label class="fl">Notre équipe</label><select class="sel" onchange="prEquipeForm=this.value">${choix.map(t=>`<option value="${t.id}" ${t.id===T.id?'selected':''}>${esc(t.nom)} (${esc(t.categorie)})${a.compatibles?.includes(t)?' ✓':''}</option>`).join('')}</select></div>`:''}
+    ${choix?`<div class="fg"><label class="fl">Notre équipe</label><select class="sel" onchange="prEquipeForm=this.value;prTerForm()">${choix.map(t=>`<option value="${t.id}" ${t.id===T.id?'selected':''}>${esc(t.nom)} (${esc(t.categorie)})${a.compatibles?.includes(t)?' ✓':''}</option>`).join('')}</select></div>`:''}
     <div class="rs-line" style="margin-bottom:10px">${choix?'':esc(T.nom)+' '}→ <b>${esc(a.club_nom)}</b> · ${esc(a.equipe)} (${esc(AN_TYPES[a.type]||a.type)})</div>
     ${cr.length?`<label class="fl">Créneaux proposés par ${esc(a.club_nom)}</label><div class="rs-chips pr-cr">${cr.map(c=>`<span onclick="prChoisirCreneau('${c.jour}','${fmtHeure(c.debut)}',this)">${esc(creneauTxt(c))}</span>`).join('')}</div>`:''}
     <div class="frow">
       <div class="fg"><label class="fl">Date</label><input class="fi" type="date" id="pr-jour" min="${auj}" value="${cr[0]?.jour||''}"></div>
       <div class="fg"><label class="fl">Heure</label><input class="fi" type="time" id="pr-heure" value="${fmtHeure(cr[0]?.debut)||'10:00'}"></div>
     </div>
-    <div class="fg"><label class="fl">Où ?</label><select class="sel" id="pr-lieu">
+    <div class="fg"><label class="fl">Où ?</label><select class="sel" id="pr-lieu" onchange="prTerForm()">
       <option value="annonceur" ${lieuDef==='annonceur'?'selected':''}>✈️ Chez ${esc(a.club_nom)}</option>
       <option value="proposant" ${lieuDef==='proposant'?'selected':''}>🏠 Chez nous (${esc(T.clubs?.nom||T.nom)})</option></select></div>
+    ${typeof terHtmlChamp==='function'?terHtmlChamp('pr'):''}
     <div class="fg"><label class="fl">Message <span style="color:var(--text3);font-weight:400">(facultatif)</span></label><textarea class="fi" id="pr-msg" rows="3" maxlength="1000" placeholder="ex : terrain synthétique, goûter après le match…"></textarea></div>
     ${isClubStaff(T.club_id)?'':'<div class="acc-help">Tu es entraîneur ou délégué : la proposition sera <b>envoyée par ton coordinateur ou ton CQ</b> après sa validation.</div>'}
     <div class="mfoot"><button class="bcan" onclick="closeModal('modal-prop')">Annuler</button>
       <button class="bp" id="pr-ok" onclick="prEnvoyerForm('${a.id}')">${isClubStaff(T.club_id)?'Envoyer':'Préparer'}</button></div>`;
-  openModal('modal-prop');
+  openModal('modal-prop');prTerForm();
+}
+// Terrain facultatif quand on reçoit (« Chez nous ») : terrains.js (T3)
+function prTerForm(){
+  if(typeof terMajChamp!=='function')return;
+  const team=document.getElementById('prd-team')?prDirect.team:prEquipeForm;
+  terMajChamp('pr',terClubDe(team),document.getElementById('pr-lieu')?.value==='proposant');
 }
 function prChoisirCreneau(jour,heure,el){
   document.getElementById('pr-jour').value=jour;if(heure)document.getElementById('pr-heure').value=heure;
@@ -82,11 +89,14 @@ function prChoisirCreneau(jour,heure,el){
 async function prEnvoyerForm(annonceId){
   const jour=document.getElementById('pr-jour').value,heure=document.getElementById('pr-heure').value||null;
   if(!jour)return showToast('Choisis une date','err');
+  const terrain=typeof terValeur==='function'?terValeur('pr'):null;
+  if(terrain&&!await terAlerteProp(terrain,jour,heure,prEquipeForm))return;
   const btn=document.getElementById('pr-ok');btn.disabled=true;
-  const{error}=await sb.rpc('proposition_creer',{p_annonce:annonceId,p_team:prEquipeForm,p_jour:jour,p_heure:heure,
+  const{data,error}=await sb.rpc('proposition_creer',{p_annonce:annonceId,p_team:prEquipeForm,p_jour:jour,p_heure:heure,
     p_lieu:document.getElementById('pr-lieu').value,p_message:document.getElementById('pr-msg').value.trim()||null});
   btn.disabled=false;
   if(error)return showToast(error.message.replace(/^.*?:\s*/,''),'err');
+  await terEnregistrerProp?.(data,terrain);
   closeModal('modal-prop');
   showToast(isClubStaff(rsTeam(prEquipeForm)?.club_id)?'🤝 Proposition envoyée':'Proposition préparée : ton coordinateur doit l\'envoyer','ok');
   await prMajCompte();rsTab='propositions';renderReseauPage();
@@ -103,7 +113,7 @@ async function prOuvrirDirect(preset={}){
   const auj=todayIso();
   document.getElementById('prop-body').innerHTML=`
     <div class="mt">Proposer un match</div>
-    <div class="fg"><label class="fl">Notre équipe</label><select class="sel" id="prd-team" onchange="prDirect.team=this.value;prDirect.cible=null;prDirListe()">${st.map(t=>`<option value="${t.id}" ${t.id===T.id?'selected':''}>${esc(t.nom)} (${esc(t.categorie)})</option>`).join('')}</select></div>
+    <div class="fg"><label class="fl">Notre équipe</label><select class="sel" id="prd-team" onchange="prDirect.team=this.value;prDirect.cible=null;prDirListe();prTerForm()">${st.map(t=>`<option value="${t.id}" ${t.id===T.id?'selected':''}>${esc(t.nom)} (${esc(t.categorie)})</option>`).join('')}</select></div>
     <div class="fg"><label class="fl">Adversaire</label>
       <input class="fi" type="search" id="prd-q" placeholder="🔎 Club ou équipe…" oninput="prDirListe()">
       <label class="tm-new-toggle" style="margin:4px 0 0"><input type="checkbox" onchange="prDirect.toutesCat=this.checked;prDirListe()"> Toutes les catégories</label>
@@ -112,13 +122,14 @@ async function prOuvrirDirect(preset={}){
       <div class="fg"><label class="fl">Date</label><input class="fi" type="date" id="pr-jour" min="${auj}" value="${esc(preset.jour||'')}"></div>
       <div class="fg"><label class="fl">Heure</label><input class="fi" type="time" id="pr-heure" value="${esc(preset.heure||'10:00')}"></div>
     </div>
-    <div class="fg"><label class="fl">Où ?</label><select class="sel" id="pr-lieu">
+    <div class="fg"><label class="fl">Où ?</label><select class="sel" id="pr-lieu" onchange="prTerForm()">
       <option value="proposant">🏠 Chez nous</option><option value="annonceur">✈️ Chez eux</option></select></div>
+    ${typeof terHtmlChamp==='function'?terHtmlChamp('pr'):''}
     <div class="fg"><label class="fl">Message <span style="color:var(--text3);font-weight:400">(facultatif)</span></label><textarea class="fi" id="pr-msg" rows="3" maxlength="1000" placeholder="ex : match amical, terrain synthétique…"></textarea></div>
     <div id="prd-aide"></div>
     <div class="mfoot"><button class="bcan" onclick="closeModal('modal-prop')">Annuler</button>
       <button class="bp" id="pr-ok" onclick="prEnvoyerDirect()">Envoyer</button></div>`;
-  openModal('modal-prop');
+  openModal('modal-prop');prTerForm();
   if(!prEquipes){const{data,error}=await sb.rpc('equipes_reseau');prEquipes=error?[]:(data||[]);}
   prDirListe();
 }
@@ -140,11 +151,14 @@ async function prEnvoyerDirect(){
   const jour=document.getElementById('pr-jour').value,heure=document.getElementById('pr-heure').value||null;
   if(!prDirect.cible)return showToast('Choisis l\'équipe adverse','err');
   if(!jour)return showToast('Choisis une date','err');
+  const terrain=typeof terValeur==='function'?terValeur('pr'):null;
+  if(terrain&&!await terAlerteProp(terrain,jour,heure,prDirect.team))return;
   const btn=document.getElementById('pr-ok');btn.disabled=true;
-  const{error}=await sb.rpc('proposition_directe',{p_team:prDirect.team,p_cible:prDirect.cible,p_jour:jour,p_heure:heure,
+  const{data,error}=await sb.rpc('proposition_directe',{p_team:prDirect.team,p_cible:prDirect.cible,p_jour:jour,p_heure:heure,
     p_lieu:document.getElementById('pr-lieu').value,p_message:document.getElementById('pr-msg').value.trim()||null});
   btn.disabled=false;
   if(error)return showToast(/proposition_directe|function/i.test(error.message||'')?'Fonction pas encore disponible':error.message.replace(/^.*?:\s*/,''),'err');
+  await terEnregistrerProp?.(data,terrain);
   closeModal('modal-prop');
   showToast(isClubStaff(rsTeam(prDirect.team)?.club_id)?'🤝 Proposition envoyée':'Proposition préparée : ton coordinateur doit l\'envoyer','ok');
   await prMajCompte();
@@ -183,6 +197,7 @@ async function prOuvrir(id,silencieux){
     sb.rpc('proposition_contacts',{p_id:id})]);
   if(prOuverte?.id!==id)return;
   prRenderDetail(t.data||[],c.data||[]);
+  if(typeof terDetailProp==='function')terDetailProp(prOuverte);
   if(prOuverte.decide&&typeof calJourClub==='function')calJourClub(prOuverte);   // planning du club ce jour-là
   const ta=document.getElementById('prm-texte');if(ta&&saisie)ta.value=saisie;
   const h=document.getElementById('pr-hist');if(h)h.scrollTop=h.scrollHeight;
@@ -236,6 +251,7 @@ function prRenderDetail(tours,contacts){
   document.getElementById('prop-body').innerHTML=`
     <div class="mt">${p.cote==='proposant'?'Proposition à':'Proposition de'} ${esc(autreClub)}</div>
     <div class="pr-head"><span class="pill ${cl}">${lbl}</span><span>📅 ${esc(prQuand(p))}</span><span>${prLieuTxt(p.lieu,p.cote)}</span></div>
+    <div id="pr-terrain-l"></div>
     ${p.decide&&enCours?'<div id="pr-jour-club"></div>':''}
     ${actions}
     <div class="tb-sec-t" style="margin-top:14px">Échanges avec ${esc(autreClub)}</div>
@@ -263,10 +279,16 @@ function prFormContre(){
   document.getElementById('pr-contre').innerHTML=`<div class="card" style="margin-top:8px">
     <div class="frow"><div class="fg"><label class="fl">Date</label><input class="fi" type="date" id="prc-jour" min="${todayIso()}" value="${p.jour}"></div>
       <div class="fg"><label class="fl">Heure</label><input class="fi" type="time" id="prc-heure" value="${fmtHeure(p.heure)||'10:00'}"></div></div>
-    <div class="fg"><label class="fl">Où ?</label><select class="sel" id="prc-lieu"><option value="${p.cote}" ${p.lieu===p.cote?'selected':''}>🏠 Chez nous</option>
+    <div class="fg"><label class="fl">Où ?</label><select class="sel" id="prc-lieu" onchange="prTerContre()"><option value="${p.cote}" ${p.lieu===p.cote?'selected':''}>🏠 Chez nous</option>
       <option value="${p.cote==='proposant'?'annonceur':'proposant'}" ${p.lieu!==p.cote?'selected':''}>✈️ Chez eux</option></select></div>
+    ${p.decide&&typeof terHtmlChamp==='function'?terHtmlChamp('prc'):''}
     <div class="fg"><label class="fl">Message</label><textarea class="fi" id="prc-msg" rows="2" maxlength="1000"></textarea></div>
     <button class="bp" onclick="prAgir('contre')">${p.decide?'Envoyer la contre-proposition':'Suggérer cette date'}</button></div>`;
+  prTerContre();
+}
+function prTerContre(){
+  const p=prOuverte;if(!p||typeof terMajChamp!=='function')return;
+  terMajChamp('prc',terClubDe(p.cote==='annonceur'?p.equipe_annonceur_id:p.equipe_proposante_id),document.getElementById('prc-lieu')?.value===p.cote);
 }
 async function prAgir(action){
   const p=prOuverte;if(!p)return;
@@ -277,11 +299,14 @@ async function prAgir(action){
     args.p_jour=document.getElementById('prc-jour').value;args.p_heure=document.getElementById('prc-heure').value||null;
     args.p_lieu=document.getElementById('prc-lieu').value;args.p_message=document.getElementById('prc-msg').value.trim()||null;
     if(!args.p_jour)return showToast('Choisis une date','err');
+    var terrain=typeof terValeur==='function'?terValeur('prc'):null;
+    if(terrain&&!await terAlerteProp(terrain,args.p_jour,args.p_heure,p.cote==='annonceur'?p.equipe_annonceur_id:p.equipe_proposante_id))return;
   }
   if(action==='refuser')args.p_message=document.getElementById('prr-msg')?.value.trim()||null;
   prChangerSugg=false;
   const{data,error}=await sb.rpc('proposition_agir',args);
   if(error)return showToast(error.message.replace(/^.*?:\s*/,''),'err');
+  if(action==='contre'&&['contre','envoyee'].includes(data))await terEnregistrerProp?.(p.id,terrain);
   showToast({suggestion:'Suggestion envoyée à ton coordinateur',acceptee:'✓ Match ajouté au calendrier des deux équipes',refusee:'Proposition refusée',
     annulee:'Proposition annulée',envoyee:'Proposition envoyée',contre:'Contre-proposition envoyée',ecartee:p.decide?'Suggestion écartée':'Suggestion retirée'}[data]||'OK','ok');
   if(data==='acceptee'&&typeof loadMatches==='function')loadMatches();

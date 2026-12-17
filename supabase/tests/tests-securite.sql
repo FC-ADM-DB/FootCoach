@@ -1106,7 +1106,8 @@ insert into r (qui, test, attendu, obtenu) values
  ('Externe', '[R1] crée une équipe dans le club A', 'refusé', pg_temp.essai($q$insert into teams(nom, categorie, club_id, created_by) values ('TEST intrus', 'U9', '50000000-0000-4000-a000-0000000000a1', auth.uid())$q$));
 insert into r (qui, test, attendu, obtenu) values
  ('Externe', '[T2] crée un terrain dans le club A', 'refusé', pg_temp.essai($q$insert into terrains(club_id, nom) values ('50000000-0000-4000-a000-0000000000a1', 'Intrus')$q$)),
- ('Externe', '[T2] voit les terrains du club A', '0', pg_temp.essai($q$select 1 from terrains where club_id = '50000000-0000-4000-a000-0000000000a1'$q$));
+ ('Externe', '[T2] voit les terrains du club A', '0', pg_temp.essai($q$select 1 from terrains where club_id = '50000000-0000-4000-a000-0000000000a1'$q$)),
+ ('Externe', '[T3] choisit le terrain d''une proposition', 'refusé', pg_temp.essai($q$select proposition_terrain('00000000-0000-0000-0000-000000000000', null)$q$));
 reset role;
 select set_config('request.jwt.claims', '', false);
 
