@@ -612,6 +612,10 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .pt-team{padding:10px 0;border-top:1px solid var(--border)}
 .pt-team:first-of-type{border-top:none}
 .pt-mb{font-size:13px;padding:4px 0 0 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pt-user{cursor:default;align-items:flex-start}
+.pt-utags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.pt-urole{border:none;font-family:var(--font);cursor:pointer}
+.pt-utests{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);margin-bottom:8px;min-height:32px}
 
 /* ============ TABLEAU TACTIQUE (tableau.js) ============ */
 .tb-screen{position:fixed;inset:0;z-index:260;background:var(--bg);flex-direction:column;padding:calc(var(--st) + 6px) 8px calc(var(--sb) + 8px)}
