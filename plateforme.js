@@ -1,11 +1,13 @@
 // ============ PLATEFORME D'ADMINISTRATION (admin plateforme uniquement) ============
 // Chargé après app.js. Les droits sont vérifiés par la base : fonctions admin_*
 // (supabase/2026-10-24-P1-plateforme.sql) et règles des tables clubs / niveaux.
-// Ici : vérifier les clubs, voir tous les clubs, voir tous les utilisateurs (P2),
-// gérer les niveaux (renommer, fusionner).
+// Ici : vérifier ou refuser les clubs (P3), traiter les demandes d'accès de tous les clubs (P3),
+// voir tous les clubs et tous les utilisateurs (P2), gérer les niveaux (renommer, fusionner).
 
 let isPlatformAdmin=false,ptTab='attente',ptClubs=[],ptQ='';
-let ptUsers=[],ptUQ='',ptUTests=false;  // onglet Utilisateurs : liste, recherche, afficher les comptes de test
+let ptUsers=[],ptUQ='',ptUTests=false,ptUClub='',ptUTri='recent';  // onglet Utilisateurs : liste, recherche, comptes de test, club, tri
+let ptTri='attente';                                     // tri de « Tous les clubs »
+let ptDemandes=[],ptDStatut='en_attente',ptDClub='';      // onglet Demandes : liste, filtre statut, filtre club
 let ptView=null,ptLogo=null,ptLogoChanged=false;  // ptView : id du club dont la fiche est ouverte
 async function loadPlatformAdmin(){
   isPlatformAdmin=false;
@@ -26,19 +28,23 @@ async function renderPlateforme(){
   if(ptView==='nouveau')return ptRenderCreation();
   if(ptView)return ptRenderFiche(ptView);
   el.innerHTML='<div class="spin"></div>';
-  const [st,cl]=await Promise.all([sb.rpc('admin_stats'),sb.rpc('admin_clubs')]);
+  const [st,cl,dm]=await Promise.all([sb.rpc('admin_stats'),sb.rpc('admin_clubs'),sb.rpc('admin_demandes')]);
   if(st.error||cl.error){el.innerHTML=`<div class="empty"><div class="empty-i">⚠️</div><div class="empty-t">Gestion des clubs indisponible</div><div class="empty-s">${esc((st.error||cl.error).message)}</div></div>`;return;}
-  const s=st.data?.[0]||{};ptClubs=cl.data||[];
+  const s=st.data?.[0]||{};ptClubs=cl.data||[];ptDemandes=dm.data||[];
+  const nDem=ptDemandes.filter(d=>d.statut==='en_attente').length;
   // Chiffres en une ligne de petites pastilles (les grandes tuiles prenaient trop de place)
   const tile=(n,l,c)=>`<span class="pt-stat${c?' '+c:''}"><b>${n??'—'}</b> ${l}</span>`;
   const tab=(k,l)=>`<button class="${ptTab===k?'on':''}" onclick="ptTab='${k}';renderPlateforme()">${l}</button>`;
-  el.innerHTML=`<div class="pt-stats">${tile(s.clubs,'clubs')}${tile(s.clubs_verifies,'vérifiés')}${s.clubs_en_attente?tile(s.clubs_en_attente,'à vérifier','warn'):''}${tile(s.equipes,'équipes')}${tile(s.utilisateurs,'utilisateurs')}${tile(s.annonces_publiees,'annonces')}</div>
+  el.innerHTML=`<div class="pt-stats">${tile(s.clubs,'clubs')}${tile(s.clubs_verifies,'vérifiés')}${s.clubs_en_attente?tile(s.clubs_en_attente,'à vérifier','warn'):''}${nDem?tile(nDem,'demandes','warn'):''}${tile(s.equipes,'équipes')}${tile(s.utilisateurs,'utilisateurs')}${tile(s.annonces_publiees,'annonces')}</div>
     <button class="bp pt-new" onclick="ptView='nouveau';renderPlateforme()">+ Créer un club</button>
-    <div class="rs-tabs">${tab('attente',`À vérifier${s.clubs_en_attente?` <span class="rs-count">${s.clubs_en_attente}</span>`:''}`)}${tab('clubs','Tous les clubs')}${tab('utilisateurs','Utilisateurs')}${tab('niveaux','Niveaux')}</div>
+    <div class="rs-tabs">${tab('attente',`À vérifier${s.clubs_en_attente?` <span class="rs-count">${s.clubs_en_attente}</span>`:''}`)}${tab('demandes',`Demandes${nDem?` <span class="rs-count">${nDem}</span>`:''}`)}${tab('clubs','Tous les clubs')}${tab('utilisateurs','Utilisateurs')}${tab('niveaux','Niveaux')}</div>
     <div id="pt-body"></div>`;
   if(ptTab==='niveaux')return ptRenderNiveaux();
   if(ptTab==='utilisateurs')return ptRenderUtilisateurs();
-  if(ptTab==='clubs')document.getElementById('pt-body').innerHTML=`<input class="fi" type="search" placeholder="🔎 Rechercher un club, une commune, un CQ" value="${esc(ptQ)}" oninput="ptQ=this.value;ptRenderClubs()" style="margin-bottom:10px"><div id="pt-list"></div>`;
+  if(ptTab==='demandes')return ptRenderDemandes();
+  if(ptTab==='clubs')document.getElementById('pt-body').innerHTML=`<input class="fi" type="search" placeholder="🔎 Rechercher un club, une commune, un CQ" value="${esc(ptQ)}" oninput="ptQ=this.value;ptRenderClubs()" style="margin-bottom:8px">
+    <select class="sel pt-tri" onchange="ptTri=this.value;ptRenderClubs()">${[['attente','À vérifier d\'abord'],['nom','Nom (A → Z)'],['recent','Plus récents'],['equipes','Nombre d\'équipes'],['membres','Nombre de membres']].map(([v,l])=>`<option value="${v}" ${ptTri===v?'selected':''}>Trier : ${l}</option>`).join('')}</select>
+    <div id="pt-list"></div>`;
   else document.getElementById('pt-body').innerHTML='<div id="pt-list"></div>';
   ptRenderClubs();
 }
@@ -47,13 +53,19 @@ function ptRenderClubs(){
   let list=ptTab==='attente'?ptClubs.filter(c=>!c.verifie):ptClubs;
   const q=ptQ.trim().toLowerCase();
   if(ptTab==='clubs'&&q)list=list.filter(c=>`${c.nom} ${c.adresse||''} ${c.province||''} ${c.cq||''} ${c.cq_email||''}`.toLowerCase().includes(q));
+  if(ptTab==='clubs'&&ptTri!=='attente'){
+    const k={nom:(a,b)=>a.nom.localeCompare(b.nom,'fr'),recent:(a,b)=>new Date(b.created_at)-new Date(a.created_at),
+      equipes:(a,b)=>b.nb_equipes-a.nb_equipes||a.nom.localeCompare(b.nom,'fr'),membres:(a,b)=>b.nb_membres-a.nb_membres||a.nom.localeCompare(b.nom,'fr')}[ptTri];
+    if(k)list=[...list].sort(k);
+  }
   if(!list.length){el.innerHTML=`<div class="empty"><div class="empty-i">${ptTab==='attente'?'✅':'🔎'}</div><div class="empty-t">${ptTab==='attente'?'Aucun club en attente':'Aucun club trouvé'}</div></div>`;return;}
   el.innerHTML=list.map(c=>{
     const l=safeLogo(c);
     const lieu=(c.adresse||'').split(',').pop().trim()||c.province||'';
     return `<div class="pt-row" onclick="ptView='${c.id}';renderPlateforme()">
       <div class="rs-logo">${l?`<img class="team-logo" src="${l}" alt="">`:'🏟'}</div>
-      <div style="flex:1;min-width:0"><div class="rs-club">${esc(c.nom)}</div><div class="rs-sub">${esc(lieu||'—')} · ${c.nb_equipes} équipe${c.nb_equipes>1?'s':''}</div></div>
+      <div style="flex:1;min-width:0"><div class="rs-club">${esc(c.nom)}</div><div class="rs-sub">${esc(lieu||'—')} · ${c.nb_equipes} équipe${c.nb_equipes>1?'s':''} · ${c.nb_membres} membre${c.nb_membres>1?'s':''}</div>
+        ${!c.verifie?`<div class="rs-sub">Créé le ${esc(ptDate(c.created_at))}${c.cq?` par ${esc(c.cq)}`:''}${c.cq_email?` (${esc(c.cq_email)})`:''}</div>`:''}</div>
       ${c.verifie?'<span class="pill pg">✓</span>':'<span class="pill pgr">⏳ À vérifier</span>'}
       <span class="acc-arrow">›</span></div>`;}).join('');
 }
@@ -77,7 +89,6 @@ async function ptSupprClub(id){
 // ------------------------------------------------------------ UTILISATEURS
 // Tous les comptes, y compris ceux qui n'ont encore aucun club (admin_utilisateurs, P2).
 // Aucune donnée de joueur : un parent n'affiche que le nombre d'enfants rattachés.
-const PT_ROLES={cq:'CQ',coordinateur:'Coordinateur',entraineur:'Entraîneur',delegue:'Délégué',parent:'Parent'};
 async function ptRenderUtilisateurs(){
   const body=document.getElementById('pt-body');body.innerHTML='<div class="spin"></div>';
   const{data,error}=await sb.rpc('admin_utilisateurs');
@@ -85,6 +96,10 @@ async function ptRenderUtilisateurs(){
   ptUsers=data||[];
   const nTests=ptUsers.filter(u=>u.compte_test).length;
   body.innerHTML=`<input class="fi" type="search" placeholder="🔎 Rechercher un nom, un e-mail, un club" value="${esc(ptUQ)}" oninput="ptUQ=this.value;ptRenderUserList()" style="margin-bottom:8px">
+    <div class="frow pt-ufiltres">
+      <select class="sel" onchange="ptUClub=this.value;ptRenderUserList()"><option value="">Tous les clubs</option><option value="-" ${ptUClub==='-'?'selected':''}>Sans club</option>${[...ptClubs].sort((a,b)=>a.nom.localeCompare(b.nom,'fr')).map(c=>`<option value="${c.id}" ${ptUClub===c.id?'selected':''}>${esc(c.nom)}</option>`).join('')}</select>
+      <select class="sel" onchange="ptUTri=this.value;ptRenderUserList()">${[['recent','Plus récents'],['nom','Nom (A → Z)'],['club','Club'],['connexion','Dernière connexion']].map(([v,l])=>`<option value="${v}" ${ptUTri===v?'selected':''}>Trier : ${l}</option>`).join('')}</select>
+    </div>
     ${nTests?`<label class="pt-utests"><input type="checkbox" ${ptUTests?'checked':''} onchange="ptUTests=this.checked;ptRenderUserList()"> Afficher les comptes de test (${nTests})</label>`:''}
     <div id="pt-ucount" class="acc-help"></div><div id="pt-list"></div>`;
   ptRenderUserList();
@@ -94,13 +109,20 @@ function ptRenderUserList(){
   let list=ptUTests?ptUsers:ptUsers.filter(u=>!u.compte_test);
   const q=ptUQ.trim().toLowerCase();
   if(q)list=list.filter(u=>`${u.prenom} ${u.nom} ${u.email||''} ${(u.roles||[]).map(r=>`${r.club||''} ${r.equipe||''}`).join(' ')}`.toLowerCase().includes(q));
+  if(ptUClub==='-')list=list.filter(u=>!(u.roles||[]).length);
+  else if(ptUClub)list=list.filter(u=>(u.roles||[]).some(r=>r.club_id===ptUClub));
+  const nomU=u=>`${u.nom||''} ${u.prenom||''}`.trim().toLowerCase();
+  const clubU=u=>((u.roles||[]).find(r=>r.club)?.club||'\uffff').toLowerCase();
+  const tri={nom:(a,b)=>nomU(a).localeCompare(nomU(b),'fr'),club:(a,b)=>clubU(a).localeCompare(clubU(b),'fr')||nomU(a).localeCompare(nomU(b),'fr'),
+    connexion:(a,b)=>new Date(b.derniere_connexion||0)-new Date(a.derniere_connexion||0)}[ptUTri];
+  if(tri)list=[...list].sort(tri);
   const sans=list.filter(u=>!(u.roles||[]).length&&!u.admin).length;
   const c=document.getElementById('pt-ucount');
   if(c)c.innerHTML=`<b>${list.length}</b> utilisateur${list.length>1?'s':''}${sans?` · <b>${sans}</b> sans club`:''}`;
   if(!list.length){el.innerHTML=`<div class="empty"><div class="empty-i">🔎</div><div class="empty-t">Aucun utilisateur trouvé</div></div>`;return;}
   el.innerHTML=list.map(u=>{
     const roles=(u.roles||[]).map(r=>{
-      const lib=`${PT_ROLES[r.role]||esc(r.role)}${r.equipe?' '+esc(r.equipe):''}${r.club?' · '+esc(r.club):''}`;
+      const lib=`${PT_ROLE[r.role]||esc(r.role)}${r.equipe?' '+esc(r.equipe):''}${r.club?' · '+esc(r.club):''}`;
       return r.club_id?`<button class="pill pb pt-urole" onclick="event.stopPropagation();ptView='${esc(r.club_id)}';renderPlateforme()">${lib}</button>`:`<span class="pill pb">${lib}</span>`;
     }).join('');
     const tags=[u.admin?'<span class="pill pg">Admin</span>':'',
@@ -115,6 +137,78 @@ function ptRenderUserList(){
         <div class="rs-sub">Inscrit le ${esc(ptDate(u.inscrit_le))} · ${u.derniere_connexion?`vu le ${esc(ptDate(u.derniere_connexion))}`:'jamais connecté'}${u.nb_enfants?` · ${u.nb_enfants} enfant${u.nb_enfants>1?'s':''}`:''}</div>
         ${tags||roles?`<div class="pt-utags">${tags}${roles}</div>`:''}
       </div></div>`;}).join('');
+}
+
+// ------------------------------------------------------------ REFUSER LA CRÉATION D'UN CLUB
+// admin_refuser_club (P3) : motif facultatif envoyé par e-mail au créateur, puis le club est supprimé.
+function ptFormRefusClub(id){
+  const el=document.getElementById('pt-refus');if(!el)return;
+  el.innerHTML=`<div class="card" style="margin-top:8px">
+    <div class="fg"><label class="fl">Motif du refus <span style="color:var(--text3);font-weight:400">(facultatif, envoyé par e-mail au créateur)</span></label>
+      <textarea class="fi" id="pt-refus-motif" rows="2" maxlength="500" placeholder="Ex. : club déjà inscrit, informations incomplètes…"></textarea></div>
+    <button class="bred" onclick="ptRefuserClub('${id}')">Confirmer le refus</button></div>`;
+  document.getElementById('pt-refus-motif').focus();
+}
+async function ptRefuserClub(id){
+  const motif=document.getElementById('pt-refus-motif')?.value||null;
+  const{error}=await sb.rpc('admin_refuser_club',{p_club:id,p_motif:motif});
+  if(error)return showToast(error.message,'err');
+  showToast('Club refusé : le créateur est prévenu par e-mail','ok');ptView=null;renderPlateforme();
+}
+
+// ------------------------------------------------------------ DEMANDES D'ACCÈS (tous les clubs)
+// admin_demandes / admin_demande_traiter (P3). Une demande de parent ne peut être acceptée que
+// par le club (il relie l'enfant dans son effectif) : l'admin peut seulement la refuser.
+const ptJours=d=>{const n=Math.floor((Date.now()-new Date(d))/864e5);return n<=0?'aujourd\'hui':n===1?'hier':`il y a ${n} jours`;};
+function ptRenderDemandes(){
+  const body=document.getElementById('pt-body');
+  const clubs=[...new Map(ptDemandes.map(d=>[d.club_id,d.club_nom])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'fr'));
+  body.innerHTML=`<div class="frow pt-ufiltres">
+      <select class="sel" onchange="ptDStatut=this.value;ptRenderDemList()">${[['en_attente','En attente'],['traitees','Traitées'],['toutes','Toutes']].map(([v,l])=>`<option value="${v}" ${ptDStatut===v?'selected':''}>${l}</option>`).join('')}</select>
+      <select class="sel" onchange="ptDClub=this.value;ptRenderDemList()"><option value="">Tous les clubs</option>${clubs.map(([id,n])=>`<option value="${id}" ${ptDClub===id?'selected':''}>${esc(n)}</option>`).join('')}</select>
+    </div><div class="acc-help">Normalement, c'est le club qui répond. Ici, tu peux débloquer une demande restée sans réponse. Les demandes de parent sont acceptées par le club, qui relie l'enfant.</div>
+    <div id="pt-list"></div>`;
+  ptRenderDemList();
+}
+function ptRenderDemList(){
+  const el=document.getElementById('pt-list');if(!el)return;
+  let list=ptDemandes;
+  if(ptDStatut==='en_attente')list=list.filter(d=>d.statut==='en_attente');
+  else if(ptDStatut==='traitees')list=list.filter(d=>d.statut!=='en_attente');
+  if(ptDClub)list=list.filter(d=>d.club_id===ptDClub);
+  if(!list.length){el.innerHTML=`<div class="empty"><div class="empty-i">✅</div><div class="empty-t">Aucune demande${ptDStatut==='en_attente'?' en attente':''}</div></div>`;return;}
+  const ST={en_attente:['pa','⏳ En attente'],acceptee:['pg','✓ Acceptée'],refusee:['pr','Refusée'],annulee:['pgr','Annulée']};
+  el.innerHTML=list.map(d=>{
+    const [cls,lib]=ST[d.statut]||['pgr',d.statut];
+    const quoi=`${PT_ROLE[d.role]||esc(d.role)}${d.team_nom?' · '+esc(d.team_nom):''} · ${esc(d.club_nom)}`;
+    const vieux=d.statut==='en_attente'&&Date.now()-new Date(d.created_at)>3*864e5;
+    return `<div class="pt-row pt-user"><div style="flex:1;min-width:0">
+      <div class="rs-club">${esc(d.demandeur)}</div>
+      <div class="rs-sub">${esc(d.demandeur_email||'—')}</div>
+      <div class="pt-utags"><span class="pill pb">${quoi}</span><span class="pill ${cls}">${lib}</span>${!d.club_verifie?'<span class="pill pgr">Club non vérifié</span>':''}</div>
+      ${d.message?`<div class="trn-infos" style="margin-top:6px">« ${esc(d.message)} »</div>`:''}
+      <div class="rs-sub" style="margin-top:4px${vieux?';color:var(--amber)':''}">Demandé ${ptJours(d.created_at)}${d.traite_le?` · traité le ${esc(ptDate(d.traite_le))}${d.traite_par?` par ${esc(d.traite_par)}`:''}`:''}</div>
+      ${d.motif?`<div class="rs-sub">Motif : ${esc(d.motif)}</div>`:''}
+      ${d.statut==='en_attente'?`<div class="rs-acts" style="margin-top:8px">
+        ${d.role==='parent'?'<span class="rs-sub">À accepter par le club (il relie l\'enfant)</span>':`<button class="bp rs-act" onclick="ptDemDecider('${d.id}','accepter')">Accepter</button>`}
+        <button class="bsec" onclick="ptDemFormRefus('${d.id}')">Refuser</button></div><div id="pt-drefus-${d.id}"></div>`:''}
+    </div></div>`;}).join('');
+}
+function ptDemFormRefus(id){
+  const el=document.getElementById('pt-drefus-'+id);if(!el)return;
+  el.innerHTML=`<div class="fg" style="margin-top:8px"><label class="fl">Motif <span style="color:var(--text3);font-weight:400">(facultatif, envoyé par e-mail)</span></label>
+    <textarea class="fi" id="pt-dmotif-${id}" rows="2" maxlength="300"></textarea></div>
+    <button class="bred" onclick="ptDemDecider('${id}','refuser')">Confirmer le refus</button>`;
+  document.getElementById('pt-dmotif-'+id).focus();
+}
+async function ptDemDecider(id,action){
+  const d=ptDemandes.find(x=>x.id===id);
+  if(action==='accepter'&&!await askConfirm(`Accepter ${d?.demandeur||'cette personne'} comme ${(PT_ROLE[d?.role]||d?.role||'').toLowerCase()} (${d?.team_nom?d.team_nom+' · ':''}${d?.club_nom}) ?`))return;
+  const motif=action==='refuser'?(document.getElementById('pt-dmotif-'+id)?.value||null):null;
+  const{error}=await sb.rpc('admin_demande_traiter',{p_id:id,p_action:action,p_motif:motif});
+  if(error)return showToast(error.message,'err');
+  showToast(action==='accepter'?'Accès donné : la personne est prévenue par e-mail':'Demande refusée : la personne est prévenue','ok');
+  renderPlateforme();
 }
 
 // ------------------------------------------------------------ NIVEAUX
@@ -182,8 +276,10 @@ async function ptRenderFiche(id){
   </div>
   <div class="rs-acts" style="margin:10px 0">
     ${c.verifie?`<button class="bsec" onclick="ptVerifier('${c.id}',false)">Retirer la vérification</button>`:`<button class="bp rs-act" onclick="ptVerifier('${c.id}',true)">✓ Vérifier ce club</button>`}
-    ${equipes.length===0?`<button class="bred" onclick="ptSupprClub('${c.id}')">Supprimer le club</button>`:''}
+    ${!c.verifie?(equipes.length===0?`<button class="bred" onclick="ptFormRefusClub('${c.id}')">Refuser la création</button>`:''):(equipes.length===0?`<button class="bred" onclick="ptSupprClub('${c.id}')">Supprimer le club</button>`:'')}
   </div>
+  ${!c.verifie&&equipes.length?`<div class="acc-help">Ce club a déjà ${equipes.length} équipe${equipes.length>1?'s':''} : pour le refuser, contacte d'abord son CQ.</div>`:''}
+  <div id="pt-refus"></div>
   <div class="card">
     <div class="club-sec">Informations du club</div>
     <div class="fg"><label class="fl">Nom</label><input class="fi" id="pc-nom" value="${esc(c.nom)}"></div>
