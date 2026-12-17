@@ -1,9 +1,11 @@
 // ============ PLATEFORME D'ADMINISTRATION (admin plateforme uniquement) ============
 // Chargé après app.js. Les droits sont vérifiés par la base : fonctions admin_*
 // (supabase/2026-10-24-P1-plateforme.sql) et règles des tables clubs / niveaux.
-// Ici : vérifier les clubs, voir tous les clubs, gérer les niveaux (renommer, fusionner).
+// Ici : vérifier les clubs, voir tous les clubs, voir tous les utilisateurs (P2),
+// gérer les niveaux (renommer, fusionner).
 
 let isPlatformAdmin=false,ptTab='attente',ptClubs=[],ptQ='';
+let ptUsers=[],ptUQ='',ptUTests=false;  // onglet Utilisateurs : liste, recherche, afficher les comptes de test
 let ptView=null,ptLogo=null,ptLogoChanged=false;  // ptView : id du club dont la fiche est ouverte
 async function loadPlatformAdmin(){
   isPlatformAdmin=false;
@@ -32,9 +34,10 @@ async function renderPlateforme(){
   const tab=(k,l)=>`<button class="${ptTab===k?'on':''}" onclick="ptTab='${k}';renderPlateforme()">${l}</button>`;
   el.innerHTML=`<div class="pt-stats">${tile(s.clubs,'clubs')}${tile(s.clubs_verifies,'vérifiés')}${s.clubs_en_attente?tile(s.clubs_en_attente,'à vérifier','warn'):''}${tile(s.equipes,'équipes')}${tile(s.utilisateurs,'utilisateurs')}${tile(s.annonces_publiees,'annonces')}</div>
     <button class="bp pt-new" onclick="ptView='nouveau';renderPlateforme()">+ Créer un club</button>
-    <div class="rs-tabs">${tab('attente',`À vérifier${s.clubs_en_attente?` <span class="rs-count">${s.clubs_en_attente}</span>`:''}`)}${tab('clubs','Tous les clubs')}${tab('niveaux','Niveaux')}</div>
+    <div class="rs-tabs">${tab('attente',`À vérifier${s.clubs_en_attente?` <span class="rs-count">${s.clubs_en_attente}</span>`:''}`)}${tab('clubs','Tous les clubs')}${tab('utilisateurs','Utilisateurs')}${tab('niveaux','Niveaux')}</div>
     <div id="pt-body"></div>`;
   if(ptTab==='niveaux')return ptRenderNiveaux();
+  if(ptTab==='utilisateurs')return ptRenderUtilisateurs();
   if(ptTab==='clubs')document.getElementById('pt-body').innerHTML=`<input class="fi" type="search" placeholder="🔎 Rechercher un club, une commune, un CQ" value="${esc(ptQ)}" oninput="ptQ=this.value;ptRenderClubs()" style="margin-bottom:10px"><div id="pt-list"></div>`;
   else document.getElementById('pt-body').innerHTML='<div id="pt-list"></div>';
   ptRenderClubs();
@@ -69,6 +72,49 @@ async function ptSupprClub(id){
   const{data,error}=await sb.from('clubs').delete().eq('id',id).select('id');
   if(error||!data?.length)return showToast(error?.message||'Suppression refusée','err');
   showToast('Club supprimé','ok');ptView=null;renderPlateforme();
+}
+
+// ------------------------------------------------------------ UTILISATEURS
+// Tous les comptes, y compris ceux qui n'ont encore aucun club (admin_utilisateurs, P2).
+// Aucune donnée de joueur : un parent n'affiche que le nombre d'enfants rattachés.
+const PT_ROLES={cq:'CQ',coordinateur:'Coordinateur',entraineur:'Entraîneur',delegue:'Délégué',parent:'Parent'};
+async function ptRenderUtilisateurs(){
+  const body=document.getElementById('pt-body');body.innerHTML='<div class="spin"></div>';
+  const{data,error}=await sb.rpc('admin_utilisateurs');
+  if(error){body.innerHTML=`<div class="empty"><div class="empty-i">⚠️</div><div class="empty-t">Utilisateurs indisponibles</div><div class="empty-s">${esc(error.message)}</div></div>`;return;}
+  ptUsers=data||[];
+  const nTests=ptUsers.filter(u=>u.compte_test).length;
+  body.innerHTML=`<input class="fi" type="search" placeholder="🔎 Rechercher un nom, un e-mail, un club" value="${esc(ptUQ)}" oninput="ptUQ=this.value;ptRenderUserList()" style="margin-bottom:8px">
+    ${nTests?`<label class="pt-utests"><input type="checkbox" ${ptUTests?'checked':''} onchange="ptUTests=this.checked;ptRenderUserList()"> Afficher les comptes de test (${nTests})</label>`:''}
+    <div id="pt-ucount" class="acc-help"></div><div id="pt-list"></div>`;
+  ptRenderUserList();
+}
+function ptRenderUserList(){
+  const el=document.getElementById('pt-list');if(!el)return;
+  let list=ptUTests?ptUsers:ptUsers.filter(u=>!u.compte_test);
+  const q=ptUQ.trim().toLowerCase();
+  if(q)list=list.filter(u=>`${u.prenom} ${u.nom} ${u.email||''} ${(u.roles||[]).map(r=>`${r.club||''} ${r.equipe||''}`).join(' ')}`.toLowerCase().includes(q));
+  const sans=list.filter(u=>!(u.roles||[]).length&&!u.admin).length;
+  const c=document.getElementById('pt-ucount');
+  if(c)c.innerHTML=`<b>${list.length}</b> utilisateur${list.length>1?'s':''}${sans?` · <b>${sans}</b> sans club`:''}`;
+  if(!list.length){el.innerHTML=`<div class="empty"><div class="empty-i">🔎</div><div class="empty-t">Aucun utilisateur trouvé</div></div>`;return;}
+  el.innerHTML=list.map(u=>{
+    const roles=(u.roles||[]).map(r=>{
+      const lib=`${PT_ROLES[r.role]||esc(r.role)}${r.equipe?' '+esc(r.equipe):''}${r.club?' · '+esc(r.club):''}`;
+      return r.club_id?`<button class="pill pb pt-urole" onclick="event.stopPropagation();ptView='${esc(r.club_id)}';renderPlateforme()">${lib}</button>`:`<span class="pill pb">${lib}</span>`;
+    }).join('');
+    const tags=[u.admin?'<span class="pill pg">Admin</span>':'',
+      !(u.roles||[]).length&&!u.admin?'<span class="pill pa">Sans club</span>':'',
+      u.demandes_en_attente?`<span class="pill pa">⏳ ${u.demandes_en_attente} demande${u.demandes_en_attente>1?'s':''} d'accès</span>`:'',
+      !u.email_confirme?'<span class="pill pr">E-mail non confirmé</span>':'',
+      u.compte_test?'<span class="pill pgr">Test</span>':''].join('');
+    return `<div class="pt-row pt-user">
+      <div style="flex:1;min-width:0">
+        <div class="rs-club">${esc(`${u.prenom||''} ${u.nom||''}`.trim()||'—')}</div>
+        <div class="rs-sub">${esc(u.email||'—')}</div>
+        <div class="rs-sub">Inscrit le ${esc(ptDate(u.inscrit_le))} · ${u.derniere_connexion?`vu le ${esc(ptDate(u.derniere_connexion))}`:'jamais connecté'}${u.nb_enfants?` · ${u.nb_enfants} enfant${u.nb_enfants>1?'s':''}`:''}</div>
+        ${tags||roles?`<div class="pt-utags">${tags}${roles}</div>`:''}
+      </div></div>`;}).join('');
 }
 
 // ------------------------------------------------------------ NIVEAUX
