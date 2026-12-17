@@ -123,3 +123,47 @@ anCollect=function(){
   if(!rows.length)return;
   anCreneaux.forEach((c,i)=>{const s=rows[i]?.querySelector('[data-k=terrain]');c.terrain=s?s.value||null:(avant[i]?.terrain||null);});
 };
+
+// ---------- Proposer un match (T3) : le club qui reçoit choisit son terrain (facultatif)
+// Formulaires : #pr-ter-fg / #pr-terrain (création), #prc-ter-fg / #prc-terrain (contre-proposition).
+const terClubDe=teamId=>(typeof rsTeam==='function'&&rsTeam(teamId)?.club_id)||terClubEquipe(teamId);
+const terHtmlChamp=p=>`<div class="fg" id="${p}-ter-fg" style="display:none"><label class="fl">Terrain <span style="color:var(--text3);font-weight:400">(facultatif)</span></label><select class="sel" id="${p}-terrain"></select></div>`;
+// Affiche le choix si « chez nous » et si le club a des terrains
+async function terMajChamp(p,club,chezNous){
+  const fg=document.getElementById(p+'-ter-fg'),sel=document.getElementById(p+'-terrain');if(!fg||!sel)return;
+  const l=chezNous&&club?await terCharger(club):[];
+  const garde=sel.value;sel.innerHTML=terOptions(l,garde);
+  fg.style.display=l.length?'':'none';
+}
+const terValeur=p=>{const fg=document.getElementById(p+'-ter-fg');return fg&&fg.style.display!=='none'&&document.getElementById(p+'-terrain').value||null;};
+// Alerte de chevauchement pour une date de proposition (jour + heure, durée selon le format)
+function terAlerteProp(terrain,jour,heure,teamId){
+  if(!terrain||!jour)return true;
+  const d=new Date(`${jour}T${heure||'10:00'}`),t=(typeof rsTeam==='function'&&rsTeam(teamId))||teams.find(x=>x.id===teamId);
+  return terAlerte(terrain,d,terFinMatch(d,HALF_MIN[t?.format]));
+}
+async function terEnregistrerProp(id,terrain){
+  if(!id||!terrain)return;
+  const{error}=await sb.rpc('proposition_terrain',{p_id:id,p_terrain:terrain});
+  if(error)showToast('Proposition envoyée, mais terrain non enregistré : '+error.message.replace(/^.*?:\s*/,''),'err');
+}
+// Fiche d'une proposition : terrain visible des deux clubs, modifiable par le club qui reçoit
+async function terDetailProp(p){
+  const el=document.getElementById('pr-terrain-l');if(!el)return;
+  const{data,error}=await sb.rpc('proposition_terrain_info',{p_id:p.id});
+  if(error||prOuverte?.id!==p.id)return;
+  const i=data?.[0]||{};
+  if(i.modifiable){
+    const club=terClubDe(p.cote==='annonceur'?p.equipe_annonceur_id:p.equipe_proposante_id),l=await terCharger(club);
+    if(!l.length)return;
+    el.innerHTML=`<div class="ter-det">📍 <select class="sel" onchange="terChangerProp(this)">${terOptions(l,i.terrain_id||'')}</select></div>`;
+    el.dataset.v=i.terrain_id||'';
+  }else if(i.terrain_nom)el.innerHTML=`<div class="rs-line">📍 Terrain : <b>${esc(i.terrain_nom)}</b></div>`;
+}
+async function terChangerProp(sel){
+  const p=prOuverte,box=document.getElementById('pr-terrain-l'),v=sel.value||null;if(!p)return;
+  if(v&&!await terAlerteProp(v,p.jour,fmtHeure(p.heure),p.cote==='annonceur'?p.equipe_annonceur_id:p.equipe_proposante_id)){sel.value=box.dataset.v;return;}
+  const{error}=await sb.rpc('proposition_terrain',{p_id:p.id,p_terrain:v});
+  if(error){sel.value=box.dataset.v;return showToast(error.message.replace(/^.*?:\s*/,''),'err');}
+  box.dataset.v=v||'';showToast(v?'Terrain enregistré':'Terrain retiré','ok');
+}
