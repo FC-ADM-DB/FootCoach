@@ -790,7 +790,10 @@ async function saveMatch(){
   const half=parseInt(document.getElementById('m-half').value)||HALF_MIN[CT.format]||30;
   if(!adv||!dateLocal||!half)return showToast('Remplis tous les champs','err');
   const date=new Date(dateLocal).toISOString();
-  const{error}=await sb.from('matches').insert({team_id:CT.id,adversaire:adv,date,lieu,statut:'prevu',timeline_json:{halfDuration:half}});
+  // Terrain facultatif (match à domicile) : un chevauchement donne une alerte, pas un blocage (terrains.js)
+  const terrain=lieu==='domicile'&&document.getElementById('m-terrain')?.value||null;
+  if(terrain&&!await terAlerte(terrain,new Date(dateLocal),terFinMatch(new Date(dateLocal),half)))return;
+  const{error}=await sb.from('matches').insert({team_id:CT.id,adversaire:adv,date,lieu,statut:'prevu',timeline_json:{halfDuration:half},terrain_id:terrain});
   if(error)return showToast('Erreur','err');
   closeModal('modal-mc');showToast('Match créé !','ok');await loadMatches();
 }

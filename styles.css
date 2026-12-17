@@ -568,6 +568,14 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .an-chips button{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer}
 .an-chips button.on{background:var(--green-bg);border-color:var(--green-border);color:var(--green)}
 .an-cr{display:grid;grid-template-columns:1.4fr 1fr 1fr auto;gap:6px;margin-bottom:6px}
+.an-cr .an-ter{grid-column:1/-1;min-width:0;width:100%}
+.ter-l{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.ter-l .fi{flex:1;min-width:0}
+.ter-l button{width:auto;min-height:40px;padding:0 12px;flex-shrink:0}
+.ter-part{padding-left:18px}
+.ter-det{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px}
+.ter-det .sel{flex:1;min-width:0;min-height:36px}
+.cal-ter{color:var(--text2);font-size:10px}
 .an-cr .fi{padding:9px 8px;font-size:14px}
 .an-cr .bred{min-width:40px;padding:0}
 .an-cibles{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow-y:auto;margin-top:8px}

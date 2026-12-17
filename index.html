@@ -591,8 +591,9 @@
       <div class="fg"><label class="fl">Adversaire</label><input class="fi" id="m-adv" placeholder="ex: FC Hannut" type="text"></div>
       <div class="fg"><label class="fl">Date & heure</label><input class="fi" id="m-date" type="datetime-local"></div>
       <div class="fg"><label class="fl">Lieu</label>
-        <select class="sel" id="m-lieu"><option value="domicile">🏠 Domicile</option><option value="exterieur">✈️ Extérieur</option></select>
+        <select class="sel" id="m-lieu" onchange="typeof terMajFormMatch==='function'&&terMajFormMatch()"><option value="domicile">🏠 Domicile</option><option value="exterieur">✈️ Extérieur</option></select>
       </div>
+      <div class="fg" id="m-terrain-fg" style="display:none"><label class="fl">Terrain <span style="color:var(--text3);font-weight:400">(facultatif)</span></label><select class="sel" id="m-terrain"></select></div>
       <div class="fg"><label class="fl">Durée d'une mi-temps</label><input class="fi" id="m-half" type="number" min="10" max="60" step="5" placeholder="30"></div>
       <div class="mfoot">
         <button class="bcan" onclick="closeModal('modal-mc')">Annuler</button>
@@ -707,5 +708,6 @@
 <script src="tournois.js"></script>
 <script src="demandes.js"></script>
 <script src="invitations.js"></script>
+<script src="terrains.js"></script>
 </body>
 </html>

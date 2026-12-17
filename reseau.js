@@ -279,7 +279,7 @@ function anOpen(id,preset){
     format:a?.format||t.format,duree_mt:a?.duree_mt||HALF_MIN[t.format]||'',zone:a?.zone||'province',
     distance_km:a?.distance_km||30,message:a?.message||'',statut:a?.statut||'brouillon',commentaire:a?.commentaire_validation||''};
   anCats=new Set(a?a.categories:[t.categorie]);anNivs=new Set(a?a.niveaux:[]);
-  anCreneaux=a?(a.annonce_creneaux||[]).map(c=>({jour:c.jour,debut:fmtHeure(c.heure_debut),fin:fmtHeure(c.heure_fin),man:!!c.heure_fin})):[{jour:preset?.jour||'',debut:preset?.debut||'',fin:preset?.fin||''}];
+  anCreneaux=a?(a.annonce_creneaux||[]).map(c=>({jour:c.jour,debut:fmtHeure(c.heure_debut),fin:fmtHeure(c.heure_fin),man:!!c.heure_fin,terrain:c.terrain_id||null})):[{jour:preset?.jour||'',debut:preset?.debut||'',fin:preset?.fin||''}];
   anCibles=new Set();
   if(a?.zone==='equipes')sb.from('annonce_cibles').select('team_id').eq('annonce_id',a.id).then(({data})=>{(data||[]).forEach(r=>anCibles.add(r.team_id));anRenderZone();});
   anRenderForm();openModal('modal-annonce');
@@ -388,6 +388,12 @@ async function anSave(statut){
   const conflit=await anConflit(cr);
   if(conflit==='annule')return;
   if(conflit)return showToast(conflit,'err');
+  // Terrain facultatif par créneau : alerte de chevauchement (terrains.js)
+  if(anEdit.lieu==='exterieur')cr.forEach(c=>c.terrain=null);
+  for(const c of cr.filter(c=>c.terrain&&c.debut)){
+    const d=new Date(`${c.jour}T${c.debut}`),f=c.fin?new Date(`${c.jour}T${c.fin}`):new Date(d.getTime()+3600000);
+    if(typeof terAlerte==='function'&&!await terAlerte(c.terrain,d,f,null,anEdit.id))return;
+  }
   if(anEdit.zone==='distance'&&!(anEdit.distance_km>0))return showToast('Indique la distance maximale en km','err');
   if(anEdit.zone==='equipes'&&!anCibles.size)return showToast('Choisis au moins une équipe','err');
   const row={team_id:anEdit.team_id,type:anEdit.type,lieu:anEdit.lieu,format:anEdit.format||null,duree_mt:anEdit.duree_mt||null,
@@ -402,7 +408,7 @@ async function anSave(statut){
   id=res.data[0].id;
   // Créneaux et équipes ciblées : remplacés par ceux du formulaire
   await sb.from('annonce_creneaux').delete().eq('annonce_id',id);
-  const e1=(await sb.from('annonce_creneaux').insert(cr.map(c=>({annonce_id:id,jour:c.jour,heure_debut:c.debut||null,heure_fin:c.fin||null})))).error;
+  const e1=(await sb.from('annonce_creneaux').insert(cr.map(c=>({annonce_id:id,jour:c.jour,heure_debut:c.debut||null,heure_fin:c.fin||null,terrain_id:c.terrain||null})))).error;
   await sb.from('annonce_cibles').delete().eq('annonce_id',id);
   let e2=null;if(anEdit.zone==='equipes')e2=(await sb.from('annonce_cibles').insert([...anCibles].map(t=>({annonce_id:id,team_id:t})))).error;
   if(e1||e2)showToast('Annonce enregistrée, mais créneaux/équipes incomplets : réessaie','err');
