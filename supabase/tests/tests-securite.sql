@@ -449,7 +449,8 @@ insert into r (qui, test, attendu, obtenu) values
  ('Admin', '[P1] fiche club A : 5 personnes (CQ, coord., équipe)', '5', pg_temp.essai($q$select 1 from admin_club_membres('50000000-0000-4000-a000-0000000000a1')$q$)),
  ('Admin', '[P1] fiche club A : 1 équipe, compteurs', '1', pg_temp.essai($q$select 1 from admin_club_equipes('50000000-0000-4000-a000-0000000000a1') where nb_joueurs = 2$q$)),
  ('Admin', '[P1] modifie la fiche du club C', '1', pg_temp.essai($q$update clubs set adresse = 'Grand-Place 1, 4000 Liège' where id = '50000000-0000-4000-a000-0000000000c1'$q$)),
- ('Admin', '[P2] liste des utilisateurs : CQ du club C, avec son rôle', '1', pg_temp.essai($q$select 1 from admin_utilisateurs() where email = 'cq.c@test.footcoach' and compte_test and roles @> '[{"role":"cq"}]'$q$));
+ ('Admin', '[P2] liste des utilisateurs : CQ du club C, avec son rôle', '1', pg_temp.essai($q$select 1 from admin_utilisateurs() where email = 'cq.c@test.footcoach' and compte_test and roles @> '[{"role":"cq"}]'$q$)),
+ ('Admin', '[P3] liste des demandes d''accès (tous clubs)', 'ok', case when pg_temp.essai($q$select 1 from admin_demandes()$q$) ~ '^[0-9]+$' then 'ok' else 'erreur' end));
 reset role;
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000001","role":"authenticated"}', false);
@@ -460,7 +461,10 @@ insert into r (qui, test, attendu, obtenu) values
  ('CQ A', '[P1] fusionne des niveaux', 'refusé', pg_temp.essai($q$select admin_fusion_niveau(4, 3)$q$)),
  ('CQ A', '[P1] fiche d''un autre club (membres)', 'refusé', pg_temp.essai($q$select 1 from admin_club_membres('50000000-0000-4000-a000-0000000000b1')$q$)),
  ('CQ A', '[P1] vérifie le club C', '0', pg_temp.essai($q$update clubs set verifie = true where id = '50000000-0000-4000-a000-0000000000c1'$q$)),
- ('CQ A', '[P2] liste de tous les utilisateurs', 'refusé', pg_temp.essai($q$select 1 from admin_utilisateurs()$q$));
+ ('CQ A', '[P2] liste de tous les utilisateurs', 'refusé', pg_temp.essai($q$select 1 from admin_utilisateurs()$q$)),
+ ('CQ A', '[P3] liste des demandes de tous les clubs', 'refusé', pg_temp.essai($q$select 1 from admin_demandes()$q$)),
+ ('CQ A', '[P3] refuse la création du club C', 'refusé', pg_temp.essai($q$select admin_refuser_club('50000000-0000-4000-a000-0000000000c1', 'x')$q$)),
+ ('CQ A', '[P3] traite une demande comme l''admin', 'refusé', pg_temp.essai($q$select admin_demande_traiter('00000000-0000-0000-0000-000000000000', 'accepter')$q$));
 reset role;
 
 select set_config('request.jwt.claims', '{"role":"anon"}', false);

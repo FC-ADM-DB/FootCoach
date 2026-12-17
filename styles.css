@@ -615,6 +615,9 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .pt-user{cursor:default;align-items:flex-start}
 .pt-utags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .pt-urole{border:none;font-family:var(--font);cursor:pointer}
+.pt-tri{margin-bottom:10px}
+.pt-ufiltres{gap:8px;margin-bottom:8px}
+.pt-ufiltres .sel{flex:1;min-width:0}
 .pt-utests{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);margin-bottom:8px;min-height:32px}
 
 /* ============ TABLEAU TACTIQUE (tableau.js) ============ */
