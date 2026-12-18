@@ -101,7 +101,11 @@ async function load(){
 function vide(i,t,s){document.getElementById('list').innerHTML=`<div class="empty"><div class="big">${i}</div><b>${t}</b>${s}</div>`;}
 function habiller(){
   document.getElementById('t-nom').textContent=T.nom;
-  const j=new Date(T.jour+'T12:00').toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  // Tournoi sur plusieurs jours (C8) : « samedi 17 et dimanche 18 avril 2027 »
+  const b=T.jour_fin&&T.jour_fin>T.jour?new Date(T.jour_fin+'T12:00'):null,a=new Date(T.jour+'T12:00');
+  const j=!b?a.toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})
+    :((b-a)/864e5===1?'':'du ')+a.toLocaleDateString('fr-BE',a.getMonth()===b.getMonth()?{weekday:'long',day:'numeric'}:{weekday:'long',day:'numeric',month:'long'})
+      +((b-a)/864e5===1?' et ':' au ')+b.toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   document.getElementById('t-sous').textContent=[T.club?.nom,j.charAt(0).toUpperCase()+j.slice(1),T.lieu].filter(Boolean).join(' · ');
   document.title=T.nom;
   if(habille)return;habille=true;
@@ -115,7 +119,7 @@ function render(){
   const tabs=T.tableaux||[];
   if(!tabs.length){document.getElementById('tabs').innerHTML='';vide('📋','Programme bientôt disponible','L\'organisateur prépare le tournoi.');return;}
   if(!tabs.some(x=>x.id===tabId))tabId=tabs[0].id;
-  document.getElementById('tabs').innerHTML=tabs.length>1?tabs.map(x=>`<button class="${x.id===tabId?'on':''}" onclick="choisir('${x.id}')">${esc(x.nom)}</button>`).join(''):'';
+  document.getElementById('tabs').innerHTML=tabs.length>1?tabs.map(x=>`<button class="${x.id===tabId?'on':''}" onclick="choisir('${x.id}')">${esc(x.nom)}${T.jour_fin&&T.jour_fin>T.jour&&x.jour?' <small style="font-weight:500;opacity:.75">'+esc(new Date(x.jour+'T12:00').toLocaleDateString('fr-BE',{weekday:'short',day:'numeric'}))+'</small>':''}</button>`).join(''):'';
   const tb=tabs.find(x=>x.id===tabId),eqs=tb.equipes||[],ms=tb.matchs||[];
   const nom=id=>eqs.find(e=>e.id===id)?.nom||null;
   if(!ms.length){vide('📋','Programme bientôt disponible',`${eqs.length} équipe${eqs.length>1?'s':''} inscrite${eqs.length>1?'s':''}.`);return;}

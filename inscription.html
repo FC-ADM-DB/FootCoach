@@ -46,6 +46,8 @@ main{max-width:620px;margin:-30px auto 0;padding:0 14px 28px;position:relative;z
 .txt{margin-top:12px;background:var(--soft);border-left:4px solid var(--fonce);padding:10px 12px;border-radius:10px;white-space:pre-wrap;font-size:14px;line-height:1.5;color:var(--ink2)}
 h2{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:800;margin-bottom:12px}
 h2 .n{width:28px;height:28px;border-radius:50%;background:var(--fonce);color:var(--sur-fonce);font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.jour-h{font-size:15px;font-weight:800;color:var(--fonce);margin:14px 0 8px;padding-bottom:6px;border-bottom:2px solid color-mix(in srgb,var(--clair) 60%,white)}
+.jour-h:first-of-type{margin-top:2px}
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .cat{position:relative;text-align:left;border:2px solid var(--line);border-radius:14px;padding:12px;background:#fff;cursor:pointer;font-family:var(--font);color:var(--ink);transition:border-color .15s,transform .1s}
 .cat:active{transform:scale(.98)}
@@ -112,6 +114,12 @@ const okColor=c=>/^#[0-9a-fA-F]{6}$/.test(c||'')?c:null;
 const lum=h=>{const n=parseInt(h.slice(1),16),f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255);};
 const rpc=(fn,body)=>fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB_KEY,Authorization:`Bearer ${SB_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
 const jour=(d,an)=>{const s=new Date(d+'T12:00').toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',...(an?{year:'numeric'}:{})});return s.charAt(0).toUpperCase()+s.slice(1);};
+// Tournoi sur plusieurs jours : « Samedi 17 et dimanche 18 avril 2027 » ; chaque catégorie a son jour
+const multi=()=>!!T.jour_fin&&T.jour_fin>T.jour;
+const periode=()=>{if(!multi())return jour(T.jour,true);const a=new Date(T.jour+'T12:00'),b=new Date(T.jour_fin+'T12:00');
+  const ja=a.toLocaleDateString('fr-BE',a.getMonth()===b.getMonth()?{weekday:'long',day:'numeric'}:{weekday:'long',day:'numeric',month:'long'});
+  const jb=b.toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const s=(b-a)/864e5===1?`${ja} et ${jb}`:`du ${ja} au ${jb}`;return s.charAt(0).toUpperCase()+s.slice(1);};
 const frais=x=>x.frais!=null?`${String(Number(x.frais).toFixed(2)).replace('.',',').replace(',00','')} € par ${x.frais_par==='joueur'?'joueur':'équipe'}`:'';
 const fmt=f=>f?String(f).replace('v',' contre '):'';
 let T=null,choix=null;
@@ -134,14 +142,14 @@ async function charger(){
   couleurs(T.club.couleur1,T.club.couleur2);
   const l=safeLogo(T.club.logo);if(l)document.getElementById('crest').innerHTML=`<img src="${l}" alt="${esc(T.club.nom)}">`;
   document.getElementById('titre').textContent=T.nom;
-  document.getElementById('quand').textContent=jour(T.jour,true)+(T.lieu?' · '+T.lieu:'');
+  document.getElementById('quand').textContent=periode()+(T.lieu?' · '+T.lieu:'');
   document.getElementById('org').textContent='Organisé par '+T.club.nom;
   document.title='Inscription · '+T.nom+' — '+T.club.nom;
   afficher();
 }
 function blocInfos(){
   const L=[];
-  L.push(['📅','Date',jour(T.jour,true)]);
+  L.push(['📅',multi()?'Dates':'Date',periode()]);
   if(T.lieu||T.club.adresse)L.push(['📍','Lieu',T.lieu||T.club.adresse]);
   if(T.date_limite)L.push(['⏳','Inscription avant le',jour(T.date_limite)]);
   if(frais(T))L.push(['💶','Participation',frais(T)+(T.paiement?' — '+T.paiement:'')]);
@@ -169,13 +177,7 @@ function afficher(){
   if(tabs.every(x=>x.places&&x.prises>=x.places)){m.innerHTML=blocInfos()+`<div class="card vide"><div class="gros">🎉</div><h3>Tournoi complet</h3><p>Toutes les catégories sont complètes. Merci de votre intérêt !${T.contact?'<br>Une place se libère parfois : <b>'+esc(T.contact)+'</b>':''}</p></div>`;return;}
   m.innerHTML=blocInfos()+`
     <div class="card"><h2><span class="n">1</span>Choisissez la catégorie</h2>
-      <div class="cats">${tabs.map((x,i)=>{const e=etat(x),pct=x.places?Math.min(100,Math.round(100*x.prises/x.places)):0;
-        return `<button type="button" class="cat${e.plein?' plein':''}" id="cat${i}" ${e.plein?'disabled aria-disabled="true"':`onclick="choisir(${i})"`} aria-label="${esc(x.nom)} : ${esc(e.t)}">
-          ${e.plein?'<span class="tampon">COMPLET</span>':'<span class="check">✓</span>'}
-          <div class="nom">${esc(x.nom)}</div>
-          <div class="det">${esc([fmt(x.format),x.annees,x.niveau?'niveau '+x.niveau:''].filter(Boolean).join(' · '))}</div>
-          ${x.places?`<div class="barre"><i style="width:${pct}%"></i></div>`:''}
-          <div class="etat ${e.k}">${esc(e.t)}</div></button>`;}).join('')}</div></div>
+      ${tuiles(tabs)}</div>
     <div class="card"><h2><span class="n">2</span>Votre équipe</h2>
       <div class="row"><div><label class="f" for="club">Club <em>*</em></label><input id="club" maxlength="80" autocomplete="organization" placeholder="ex. RFC Exemple"></div>
         <div><label class="f" for="eq">Équipe <span>(si plusieurs)</span></label><input id="eq" maxlength="40" placeholder="ex. U9 A"></div></div>
@@ -189,7 +191,20 @@ function afficher(){
       <div class="rgpd">Vos coordonnées sont transmises uniquement à ${esc(T.club.nom)}, pour l'organisation de ce tournoi. <a href="confidentialite.html">Confidentialité</a></div>
     </div>`;
 }
-function choisir(i){choix=i;document.querySelectorAll('.cat').forEach((e,k)=>e.classList.toggle('on',k===i));document.getElementById('err').textContent='';}
+// Tuiles des catégories ; plusieurs jours : regroupées sous un titre par jour (l'indice reste celui de T.tableaux)
+function tuiles(tabs){
+  const tuile=(x,i)=>{const e=etat(x),pct=x.places?Math.min(100,Math.round(100*x.prises/x.places)):0;
+    return `<button type="button" class="cat${e.plein?' plein':''}" id="cat${i}" ${e.plein?'disabled aria-disabled="true"':`onclick="choisir(${i})"`} aria-label="${esc(x.nom)} : ${esc(e.t)}">
+      ${e.plein?'<span class="tampon">COMPLET</span>':'<span class="check">✓</span>'}
+      <div class="nom">${esc(x.nom)}</div>
+      <div class="det">${esc([fmt(x.format),x.annees,x.niveau?'niveau '+x.niveau:''].filter(Boolean).join(' · '))}</div>
+      ${x.places?`<div class="barre"><i style="width:${pct}%"></i></div>`:''}
+      <div class="etat ${e.k}">${esc(e.t)}</div></button>`;};
+  if(!multi())return `<div class="cats">${tabs.map(tuile).join('')}</div>`;
+  const jours=[...new Set(tabs.map(x=>x.jour||T.jour))];
+  return jours.map(j=>`<div class="jour-h">📅 ${esc(jour(j))}</div><div class="cats">${tabs.map((x,i)=>(x.jour||T.jour)===j?tuile(x,i):'').join('')}</div>`).join('');
+}
+function choisir(i){choix=i;document.querySelectorAll('.cat').forEach(e=>e.classList.toggle('on',e.id==='cat'+i));document.getElementById('err').textContent='';}
 async function envoyer(){
   const v=id=>document.getElementById(id)?.value?.trim()||null,err=document.getElementById('err'),b=document.getElementById('go');
   if(choix===null)return err.textContent='Choisissez une catégorie (étape 1).';
@@ -217,7 +232,7 @@ function fini(statut,tb,v){
     :statut==='attente'?['⏳','att','Vous êtes sur liste d\'attente',`Les places restantes sont déjà demandées. ${esc(T.club.nom)} vous préviendra par e-mail si une place se libère.`]
     :['✉️','wait','Demande envoyée !',`${esc(T.club.nom)} va confirmer votre inscription : vous recevrez sa réponse par e-mail (${esc(v('mail'))}).`];
   document.getElementById('main').innerHTML=`<div class="card fin"><div class="rond ${cls}">${rond}</div><h3>${titre}</h3><p>${texte}</p>
-    <div class="recap"><b>${esc(T.nom)}</b><br>${esc(jour(T.jour,true))}${T.lieu?' · '+esc(T.lieu):''}<br>Catégorie <b>${esc(tb.nom)}</b> · ${esc(equipe)}${frais(T)?'<br>Participation : '+esc(frais(T))+(T.paiement?' — '+esc(T.paiement):''):''}</div>
+    <div class="recap"><b>${esc(T.nom)}</b><br>${esc(jour(tb.jour||T.jour,true))}${T.lieu?' · '+esc(T.lieu):''}<br>Catégorie <b>${esc(tb.nom)}</b> · ${esc(equipe)}${frais(T)?'<br>Participation : '+esc(frais(T))+(T.paiement?' — '+esc(T.paiement):''):''}</div>
     <button class="go sec" onclick="location.reload()">Inscrire une autre équipe</button></div>`;
   scrollTo({top:0,behavior:'smooth'});
 }

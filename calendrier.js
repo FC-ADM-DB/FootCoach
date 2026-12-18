@@ -37,7 +37,8 @@ async function renderCalendrier(){
     typeof terCharger==='function'?terCharger(calClub):null,   // noms des terrains (terrains.js)
     // Tournois de la semaine (organisés par le club, ou avec une de nos équipes acceptée) ;
     // erreur ignorée tant que le module Tournois n'est pas installé dans la base
-    sb.from('tournois').select('id,nom,jour,club_id,tournoi_tableaux(nom,tournoi_equipes(team_id,libre))').gte('jour',debut).lte('jour',fin),
+    // Plusieurs jours (C8) : tournoi commencé avant la semaine mais qui y finit ; chaque catégorie a son jour
+    sb.from('tournois').select('id,nom,jour,jour_fin,club_id,tournoi_tableaux(nom,jour,tournoi_equipes(team_id,libre))').lte('jour',fin).or(`jour.gte.${debut},jour_fin.gte.${debut}`),
     ids.length?sb.from('tournoi_inscriptions').select('id,team_id,statut').in('team_id',ids).in('statut',['a_valider','envoyee']):{data:[]},
     sb.rpc('mes_inscriptions')]);
   const tournois=trn.error?[]:(trn.data||[]);
@@ -61,14 +62,14 @@ async function renderCalendrier(){
     (an.data||[]).filter(a=>a.team_id===t.id).forEach(a=>(a.annonce_creneaux||[]).filter(c=>c.jour===iso&&c.statut==='libre').forEach(c=>
       items.push({k:fmtHeure(c.heure_debut)||'98',html:`<div class="cal-it libre">${fmtHeure(c.heure_debut)||''}${c.heure_fin?'–'+fmtHeure(c.heure_fin):''} 📢 Annonce publiée <small>attente de proposition</small></div>`})));
     // Tournoi où joue l'équipe (tableau = catégorie) ; inscription pas encore acceptée en pointillé
-    tournois.filter(x=>x.jour===iso).forEach(x=>(x.tournoi_tableaux||[]).filter(tb=>(tb.tournoi_equipes||[]).some(e=>e.team_id===t.id&&!e.libre)).forEach(tb=>
+    tournois.forEach(x=>(x.tournoi_tableaux||[]).filter(tb=>(tb.jour||x.jour)===iso&&(tb.tournoi_equipes||[]).some(e=>e.team_id===t.id&&!e.libre)).forEach(tb=>
       items.push({k:'00',html:`<div class="cal-it trn" onclick="calTournoi('${x.id}')">🏆 ${esc(x.nom)} <small>${esc(tb.nom)}</small></div>`})));
     insEnCours.filter(i=>i.team_id===t.id&&i.info.jour===iso).forEach(i=>
       items.push({k:'00',html:`<div class="cal-it trn att" onclick="calInscriptions()">🏆 ${esc(i.info.tournoi_nom)} <small>${i.statut==='a_valider'?'inscription à valider':'inscription envoyée'}</small></div>`}));
     return items.sort((a,b)=>a.k.localeCompare(b.k)).map(i=>i.html).join('');
   };
   // Tournois organisés par le club ce jour-là (repère sur le jour, même sans équipe du club)
-  const orgJour=j=>tournois.filter(x=>x.club_id===calClub&&x.jour===calIso(j)).map(x=>`<div class="cal-trn-j" onclick="calTournoi('${x.id}')">🏆 ${esc(x.nom)}</div>`).join('');
+  const orgJour=j=>tournois.filter(x=>x.club_id===calClub&&x.jour<=calIso(j)&&(x.jour_fin||x.jour)>=calIso(j)).map(x=>`<div class="cal-trn-j" onclick="calTournoi('${x.id}')">🏆 ${esc(x.nom)}</div>`).join('');
   const cell=(t,j)=>{
     const iso=calIso(j);
     // Case d'aujourd'hui ou future : chercher / proposer / publier pour cette équipe ce jour-là

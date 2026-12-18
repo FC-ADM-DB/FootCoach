@@ -16,6 +16,22 @@ const trnMienne=e=>!!e&&!e.libre&&((e.team_id&&teams.some(t=>t.id===e.team_id&&i
 const trnNotre=e=>!!e&&!!e.team_id&&teams.some(t=>t.id===e.team_id);
 const trnCoteDe=r=>{const ea=trnEq.find(e=>e.id===r.a),eb=trnEq.find(e=>e.id===r.b);return trnMienne(ea)?'a':trnMienne(eb)?'b':null;};
 const trnJour=j=>new Date(j+'T12:00').toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+// Tournoi sur plusieurs jours (C8) : chaque catégorie a son jour (vide = premier jour du tournoi)
+const trnMulti=t=>!!t&&!!t.jour_fin&&t.jour_fin>t.jour;
+const trnFin=t=>trnMulti(t)?t.jour_fin:t?.jour;
+const trnIso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const trnJours=t=>{const r=[];if(!t?.jour)return r;const d=new Date(t.jour+'T12:00'),f=trnFin(t);
+  while(r.length<7){const i=trnIso(d);r.push(i);if(i>=f)break;d.setDate(d.getDate()+1);}return r;};
+const trnJourTb=(tb,t=trnCur)=>tb?.jour||t?.jour;
+const trnJourCourt=j=>new Date(j+'T12:00').toLocaleDateString('fr-BE',{weekday:'short',day:'numeric'});   // « sam. 17 »
+// « samedi 17 et dimanche 18 avril 2027 » / « du vendredi 30 avril au dimanche 2 mai 2027 »
+const trnPeriode=t=>{
+  if(!trnMulti(t))return trnJour(t.jour);
+  const a=new Date(t.jour+'T12:00'),b=new Date(t.jour_fin+'T12:00'),deux=trnJours(t).length===2;
+  const ja=a.toLocaleDateString('fr-BE',a.getMonth()===b.getMonth()?{weekday:'long',day:'numeric'}:{weekday:'long',day:'numeric',month:'long'});
+  const jb=b.toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  return deux?`${ja} et ${jb}`:`du ${ja} au ${jb}`;
+};
 const trnTb=()=>trnTabs.find(x=>x.id===trnTbId)||null;
 const trnNomEq=id=>trnEq.find(e=>e.id===id)?.nom||null;
 const trnLien=t=>location.origin+location.pathname.replace(/[^/]*$/,'')+'tournoi.html?t='+t.id;
@@ -25,7 +41,8 @@ document.body.insertAdjacentHTML('beforeend',`
 <div class="mo" id="modal-trn"><div class="modal"><div class="mh"></div>
   <div class="mt" id="trn-m-titre">Nouveau tournoi</div>
   <div class="fg"><label class="fl">Nom</label><input class="fi" id="trn-nom" maxlength="80" placeholder="ex. Tournoi de Pâques"></div>
-  <div class="fg"><label class="fl">Date</label><input class="fi" id="trn-jour" type="date"></div>
+  <div class="trn-2"><div class="fg"><label class="fl">Date</label><input class="fi" id="trn-jour" type="date"></div>
+    <div class="fg"><label class="fl">Dernier jour <span style="color:var(--text3);font-weight:400">(si plusieurs jours)</span></label><input class="fi" id="trn-fin" type="date"></div></div>
   <div class="fg"><label class="fl">Lieu <span style="color:var(--text3);font-weight:400">(facultatif)</span></label><input class="fi" id="trn-lieu" maxlength="160" placeholder="ex. Stade communal de Braives"></div>
   <div class="fg" id="trn-club-fg"><label class="fl">Club organisateur</label><select class="sel" id="trn-club"></select></div>
   <div class="mfoot"><button class="bcan" onclick="closeModal('modal-trn')">Annuler</button><button class="bp" onclick="trnEnregistrer()">Enregistrer</button></div>
@@ -34,6 +51,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <div class="mt">Nouveau tableau</div>
   <div class="fg"><label class="fl">Nom <span style="color:var(--text3);font-weight:400">(une catégorie)</span></label><input class="fi" id="trn-tab-nom" maxlength="40" placeholder="ex. U9"></div>
   <div class="fg"><label class="fl">Format</label><select class="sel" id="trn-tab-format"></select></div>
+  <div class="fg" id="trn-tab-jour-fg"><label class="fl">Jour</label><select class="sel" id="trn-tab-jour"></select></div>
   <div class="mfoot"><button class="bcan" onclick="closeModal('modal-trn-tab')">Annuler</button><button class="bp" onclick="trnCreerTableau()">Créer</button></div>
 </div></div>
 <div class="mo" id="modal-trn-score"><div class="modal"><div class="mh"></div>
@@ -74,8 +92,8 @@ async function renderTournois(){
   const auj=todayIso();
   // Tournoi d'un autre club (inscription acceptée) : « Organisé par … »
   const orgNom=t=>teams.some(x=>x.club_id===t.club_id)?'':(trnInscr.find(i=>i.tournoi_id===t.id)?.club_organisateur||'un autre club');
-  const carte=t=>{const o=orgNom(t);return `<div class="card" onclick="trnOuvrir('${t.id}')"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">${esc(t.nom)}</div><div style="font-size:12px;color:var(--text2)">${esc(trnJour(t.jour))}${t.lieu?' · '+esc(t.lieu):''}</div>${o?`<div style="font-size:12px;color:var(--blue)">Organisé par ${esc(o)} · nous sommes inscrits</div>`:''}</div>${o?'<span class="pill pb">Invité</span>':t.inscriptions||t.inscription_qr?'<span class="pill pg">Inscriptions ouvertes</span>':t.publie?'<span class="pill pg">Publié</span>':'<span class="pill pgr">Brouillon</span>'}</div></div>`;};
-  const avenir=trnListe.filter(t=>t.jour>=auj).reverse(),passes=trnListe.filter(t=>t.jour<auj);
+  const carte=t=>{const o=orgNom(t);return `<div class="card" onclick="trnOuvrir('${t.id}')"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">${esc(t.nom)}</div><div style="font-size:12px;color:var(--text2)">${esc(trnPeriode(t))}${t.lieu?' · '+esc(t.lieu):''}</div>${o?`<div style="font-size:12px;color:var(--blue)">Organisé par ${esc(o)} · nous sommes inscrits</div>`:''}</div>${o?'<span class="pill pb">Invité</span>':t.inscriptions||t.inscription_qr?'<span class="pill pg">Inscriptions ouvertes</span>':t.publie?'<span class="pill pg">Publié</span>':'<span class="pill pgr">Brouillon</span>'}</div></div>`;};
+  const avenir=trnListe.filter(t=>trnFin(t)>=auj).reverse(),passes=trnListe.filter(t=>trnFin(t)<auj);
   el.innerHTML=`${peutCreer?`<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="badd" onclick="trnNouveau()">+ Tournoi</button></div>`:''}
     ${!trnListe.length?`<div class="empty"><div class="empty-i">🏆</div><div class="empty-t">Aucun tournoi</div><div class="empty-s">${peutCreer?'Crée le premier tournoi du club : catégories, équipes, programme, scores et page publique.':'Les tournois de ton club apparaîtront ici.'}</div></div>`:''}
     <div class="trn-aide">Pour t'inscrire au tournoi d'un autre club : « Trouver un match » → onglet Tournois.</div>
@@ -87,6 +105,7 @@ function trnNouveau(t){
   document.getElementById('trn-m-titre').textContent=t?'Modifier le tournoi':'Nouveau tournoi';
   document.getElementById('trn-nom').value=t?.nom||'';
   document.getElementById('trn-jour').value=t?.jour||'';
+  document.getElementById('trn-fin').value=trnMulti(t)?t.jour_fin:'';
   document.getElementById('trn-lieu').value=t?.lieu||'';
   const sel=document.getElementById('trn-club');
   sel.innerHTML=myClubs.map(c=>`<option value="${c.club_id}">${esc(c.clubs?.nom||'Club')}</option>`).join('');
@@ -99,24 +118,33 @@ async function trnEnregistrer(){
   const id=document.getElementById('modal-trn').dataset.id;
   const nom=document.getElementById('trn-nom').value.trim(),jour=document.getElementById('trn-jour').value,lieu=document.getElementById('trn-lieu').value.trim()||null;
   if(!nom||!jour)return showToast('Nom et date obligatoires','err');
+  // Dernier jour : vide ou égal au premier = tournoi d'un jour ; 7 jours au plus
+  let jour_fin=document.getElementById('trn-fin').value||null;
+  if(jour_fin&&jour_fin<jour)return showToast('Le dernier jour doit suivre la date du tournoi','err');
+  if(jour_fin===jour)jour_fin=null;
+  if(jour_fin&&(new Date(jour_fin)-new Date(jour))/864e5>6)return showToast('Un tournoi dure 7 jours au plus','err');
   if(id){
-    const{error}=await sb.from('tournois').update({nom,jour,lieu}).eq('id',id);
-    if(error)return showToast('Modification refusée','err');
-    closeModal('modal-trn');Object.assign(trnCur,{nom,jour,lieu});renderTournoi();return;
+    const{error}=await sb.from('tournois').update({nom,jour,jour_fin,lieu}).eq('id',id);
+    if(error)return showToast(isMissingCol(error)?'Tournoi sur plusieurs jours : mise à jour de la base nécessaire':'Modification refusée','err');
+    // Les jours des catégories suivent les nouvelles dates (base) : on recharge
+    closeModal('modal-trn');await trnCharger(id);renderTournoi();return;
   }
   const club_id=document.getElementById('trn-club').value;
-  const{data,error}=await sb.from('tournois').insert({club_id,nom,jour,lieu}).select().single();
+  const{data,error}=await sb.from('tournois').insert({club_id,nom,jour,lieu,...(jour_fin?{jour_fin}:{})}).select().single();
   if(error)return showToast('Création refusée : '+error.message,'err');
   closeModal('modal-trn');showToast('Tournoi créé','ok');
   trnOuvrir(data.id);
 }
 
+const isMissingCol=e=>/jour_fin|column/i.test(e?.message||'');
 async function trnCharger(id){
   const[{data:t},{data:tabs}]=await Promise.all([
     sb.from('tournois').select('*').eq('id',id).maybeSingle(),
     sb.from('tournoi_tableaux').select('*').eq('tournoi_id',id).order('ordre').order('nom')]);
   if(!t)return false;
   trnCur=t;trnTabs=tabs||[];
+  // Plusieurs jours : catégories rangées par jour (ordre gardé dans un même jour)
+  if(trnMulti(t))trnTabs.sort((a,b)=>trnJourTb(a,t).localeCompare(trnJourTb(b,t)));
   const ids=trnTabs.map(x=>x.id);
   if(ids.length){
     const[{data:e},{data:m}]=await Promise.all([
@@ -148,7 +176,7 @@ function renderTournoi(){
   const vue=(k,l)=>`<button class="${trnVue===k?'on':''}" onclick="trnVue='${k}';renderTournoi()">${l}</button>`;
   el.innerHTML=`<div class="trn-hdr">
       <button class="bsec" onclick="trnFermer()">← Tournois</button>
-      <div style="flex:1;min-width:0"><div class="trn-titre">${esc(t.nom)}</div><div class="trn-sous">${esc(trnJour(t.jour))}${t.lieu?' · '+esc(t.lieu):''}</div></div>
+      <div style="flex:1;min-width:0"><div class="trn-titre">${esc(t.nom)}</div><div class="trn-sous">${esc(trnPeriode(t))}${t.lieu?' · '+esc(t.lieu):''}</div></div>
     </div>
     <div class="trn-actions">
       ${org?`<button class="bsec" onclick="trnNouveau(trnCur)">✎ Modifier</button>
@@ -156,7 +184,7 @@ function renderTournoi(){
       ${t.publie?`<button class="bsec" onclick="trnPartager()">🔗 Lien public</button>`:''}
       ${org?`<button class="bsec trn-del" onclick="trnSupprimer()" aria-label="Supprimer le tournoi">🗑</button>`:''}
     </div>
-    <div class="club-chooser">${trnTabs.map(x=>`<button class="${x.id===trnTbId?'on':''}" onclick="trnTbId='${x.id}';renderTournoi()">${esc(x.nom)}</button>`).join('')}${org?`<button onclick="trnNouveauTableau()">+ Tableau</button>`:''}</div>
+    <div class="club-chooser">${trnTabs.map(x=>`<button class="${x.id===trnTbId?'on':''}" onclick="trnTbId='${x.id}';renderTournoi()">${esc(x.nom)}${trnMulti(t)?` <small class="trn-jc">${esc(trnJourCourt(trnJourTb(x)))}</small>`:''}</button>`).join('')}${org?`<button onclick="trnNouveauTableau()">+ Tableau</button>`:''}</div>
     ${(()=>{
       const nIns=trnInscr.filter(i=>i.tournoi_id===t.id&&i.cote==='organisateur'&&i.statut==='envoyee').length;
       const onglets=(tb?vue('programme','Programme')+vue('classement','Classement')+vue('equipes','Équipes ('+trnEq.filter(e=>e.tableau_id===tb.id&&!e.libre).length+(tb.places?' / '+tb.places:'')+')')+(org?vue('reglages','Réglages'):''):'')
@@ -272,6 +300,7 @@ function trnHtmlReglages(tb){
   return `<div class="trn-form">
     <div class="trn-2"><div class="fg"><label class="fl">Nom du tableau</label><input class="fi" id="tr-nom" value="${esc(tb.nom)}" maxlength="40"></div>
       <div class="fg"><label class="fl">Format</label><select class="sel" id="tr-format">${fmts}</select></div></div>
+    ${trnMulti(trnCur)?`<div class="fg"><label class="fl">Jour de cette catégorie</label><select class="sel" id="tr-jour">${trnJours(trnCur).map(j=>`<option value="${j}"${j===trnJourTb(tb)?' selected':''}>${esc(trnJour(j))}</option>`).join('')}</select></div>`:''}
     <div class="trn-3"><div class="fg"><label class="fl">Places (équipes max)</label><input class="fi" id="tr-places" type="number" min="2" max="64" value="${tb.places??''}" placeholder="illimité"></div>
       <div class="fg"><label class="fl">Niveau</label><input class="fi" id="tr-niveau" maxlength="40" value="${esc(tb.niveau||'')}" placeholder="ex. 2"></div>
       <div class="fg"><label class="fl">Années</label><input class="fi" id="tr-annees" maxlength="40" value="${esc(tb.annees||'')}" placeholder="ex. nés en 2017"></div></div>
@@ -292,7 +321,9 @@ function trnHtmlReglages(tb){
 const trnVal=id=>document.getElementById(id)?.value;
 function trnLireReglages(tb){
   const n=(id,def)=>{const v=parseInt(trnVal(id),10);return isNaN(v)?def:v;};
+  const j=trnMulti(trnCur)?trnVal('tr-jour')||trnJourTb(tb):null;
   return {nom:(trnVal('tr-nom')||tb.nom).trim()||tb.nom,format:trnVal('tr-format')||tb.format,
+    ...(trnMulti(trnCur)||tb.jour?{jour:j&&j!==trnCur.jour?j:null}:{}),
     nb_poules:tb.formule==='poules'?n('tr-poules',tb.nb_poules):1,qualifies:tb.formule==='poules'?n('tr-qual',tb.qualifies):0,
     debut:trnVal('tr-debut')||'09:00',duree_match:Math.min(90,Math.max(3,n('tr-duree',tb.duree_match))),pause:Math.min(60,Math.max(0,n('tr-pause',tb.pause))),
     terrains:Math.min(12,Math.max(1,n('tr-terr',tb.terrains))),terrain1:Math.min(30,Math.max(1,n('tr-terr1',tb.terrain1))),
@@ -347,6 +378,9 @@ async function trnSupprimerTableau(){
 function trnNouveauTableau(){
   document.getElementById('trn-tab-nom').value='';
   document.getElementById('trn-tab-format').innerHTML=(refs.formats||[]).map(f=>`<option value="${esc(f.code)}">${esc(f.libelle||f.code)}</option>`).join('');
+  // Jour de la catégorie : seulement pour un tournoi sur plusieurs jours (proposé : celui de la catégorie ouverte)
+  document.getElementById('trn-tab-jour-fg').style.display=trnMulti(trnCur)?'':'none';
+  document.getElementById('trn-tab-jour').innerHTML=trnJours(trnCur).map(j=>`<option value="${j}"${j===trnJourTb(trnTb())?' selected':''}>${esc(trnJour(j))}</option>`).join('');
   openModal('modal-trn-tab');
 }
 async function trnCreerTableau(){
@@ -354,7 +388,8 @@ async function trnCreerTableau(){
   if(!nom)return showToast('Nom du tableau ?','err');
   // Durées par défaut selon le format (5c5 plus court)
   const duree=format==='5v5'?10:format==='11v11'?20:12;
-  const{data,error}=await sb.from('tournoi_tableaux').insert({tournoi_id:trnCur.id,nom,format,duree_match:duree,ordre:trnTabs.length}).select().single();
+  const j=trnMulti(trnCur)?document.getElementById('trn-tab-jour').value:null;
+  const{data,error}=await sb.from('tournoi_tableaux').insert({tournoi_id:trnCur.id,nom,format,duree_match:duree,ordre:trnTabs.length,...(j&&j!==trnCur.jour?{jour:j}:{})}).select().single();
   if(error)return showToast('Création refusée','err');
   closeModal('modal-trn-tab');trnTbId=data.id;await trnCharger(trnCur.id);trnVue='equipes';renderTournoi();
 }
@@ -456,7 +491,7 @@ function trnHtmlInscriptions(t){
       <div class="trn-ins-a">${i.statut==='envoyee'?`<button class="badd" onclick="trnAgir('${i.id}','accepter')">Accepter</button><button class="bsec" onclick="trnAgir('${i.id}','refuser')">Refuser</button>`:''}
       ${i.statut==='acceptee'?`<button class="bsec" onclick="trnAgirConfirme('${i.id}','desister','Retirer cette équipe ? Sa place devient « Place libre » dans le programme.${i.origine==='qr'?' L’équipe est prévenue par e-mail.':''}')">Retirer (désistement)</button>`:''}
       ${i.origine==='qr'?(['envoyee','acceptee'].includes(i.statut)?`<button class="bsec" onclick="trnQrModOuvrir('${i.id}')">✎ Modifier</button>`:''):`<button class="bsec" onclick="trnMsgOuvrir('${i.id}')">💬 Messages${i.nb_messages?' ('+i.nb_messages+')':''}</button>`}</div></div>`;};
-  const places=trnTabs.map(tb=>{const n=trnEq.filter(e=>e.tableau_id===tb.id&&!e.libre).length;return `<span class="trn-place${tb.places&&n>=tb.places?' plein':''}">${esc(tb.nom)} : ${n}${tb.places?' / '+tb.places:''}${tb.places&&n>=tb.places?' · complet':''}</span>`;}).join('');
+  const places=trnTabs.map(tb=>{const n=trnEq.filter(e=>e.tableau_id===tb.id&&!e.libre).length;return `<span class="trn-place${tb.places&&n>=tb.places?' plein':''}">${esc(tb.nom)}${trnMulti(trnCur)?' ('+esc(trnJourCourt(trnJourTb(tb)))+')':''} : ${n}${tb.places?' / '+tb.places:''}${tb.places&&n>=tb.places?' · complet':''}</span>`;}).join('');
   const sansPlaces=trnTabs.filter(tb=>!tb.places).map(tb=>tb.nom);
   const nAttente=ins.filter(i=>i.statut==='envoyee').length;
   return `<div class="trn-qr">
@@ -594,7 +629,7 @@ async function trnQrNouveau(){
 let trnQrModId=null;
 function trnQrModOuvrir(id){
   const i=trnInscr.find(x=>x.id===id);if(!i)return;trnQrModId=id;
-  document.getElementById('tqm-tab').innerHTML=trnTabs.map(tb=>`<option value="${tb.id}"${tb.id===i.tableau_id?' selected':''}>${esc(tb.nom)}</option>`).join('');
+  document.getElementById('tqm-tab').innerHTML=trnTabs.map(tb=>`<option value="${tb.id}"${tb.id===i.tableau_id?' selected':''}>${esc(tb.nom)}${trnMulti(trnCur)?' · '+esc(trnJour(trnJourTb(tb))):''}</option>`).join('');
   const s=(k,v)=>document.getElementById(k).value=v||'';
   s('tqm-club',i.club_externe);s('tqm-eq',i.equipe_externe);s('tqm-nom',i.contact_nom);s('tqm-tel',i.contact_tel);s('tqm-mail',i.contact_email);
   document.getElementById('tqm-aide').textContent=i.statut==='acceptee'?'Équipe déjà acceptée : si tu changes de catégorie, sa place devient « Place libre » dans l\'ancienne (programme gardé) et elle rejoint la nouvelle s\'il reste de la place.':'';
@@ -654,11 +689,14 @@ async function trnInvDessiner(){
   const centre=(txt,y,px,couleur,poids=700,esp=0)=>{g.font=F(px,poids);g.fillStyle=couleur;g.textAlign='center';g.textBaseline='alphabetic';
     if('letterSpacing' in g)g.letterSpacing=esp+'px';g.fillText(txt,cx,y);if('letterSpacing' in g)g.letterSpacing='0px';};
   // Mise en page calculée d'abord (catégories, accroche) pour placer le QR code sans chevauchement
-  const cats=trnTabs.map(tb=>tb.nom);g.font=F(36);
-  const pw=cats.map(c=>g.measureText(c).width+56),gap=16;
-  let rows=[[]],rw=[0];cats.forEach((c,i)=>{const r=rows.length-1;if(rows[r].length&&rw[r]+gap+pw[i]>W-200){rows.push([]);rw.push(0);}
+  // Plusieurs jours : une ligne par jour, commençant par le jour (« Sam. 17 ») puis ses catégories
+  const multi=trnMulti(t),cats=[];let jPrec=null;
+  trnTabs.forEach(tb=>{const j=trnJourTb(tb,t);if(multi&&j!==jPrec){const c=trnJourCourt(j);cats.push({t:c.charAt(0).toUpperCase()+c.slice(1),jour:true,nl:jPrec!==null});jPrec=j;}cats.push({t:tb.nom});});
+  g.font=F(36);
+  const pw=cats.map(c=>g.measureText(c.t).width+(c.jour?36:56)),gap=16;
+  let rows=[[]],rw=[0];cats.forEach((c,i)=>{const r=rows.length-1;if(rows[r].length&&(c.nl||rw[r]+gap+pw[i]>W-200)){rows.push([]);rw.push(0);}
     const k=rows.length-1;rw[k]+=pw[i]+(rows[k].length?gap:0);rows[k].push(i);});
-  rows=rows.slice(0,2);
+  rows=rows.slice(0,multi?3:2);
   const acc=(document.getElementById('trn-inv-acc')?.value||'').trim();
   const py0=820,apres=py0+rows.length*76+(acc?60:0);
   const qyt=Math.max(apres+28,990),card=Math.min(460,1520-62-qyt),qy=qyt+card/2;
@@ -682,8 +720,7 @@ async function trnInvDessiner(){
   centre('★  INVITATION  ★',118+dy,38,C.clair,700,10);
   let y=(nt.l.length>1?214:236)+dy;
   nt.l.forEach((l,k)=>{if(k)y+=nt.s*1.02;centre(l,y,nt.s,C.surFonce);});
-  const d=new Date(t.jour+'T12:00').toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  const dt=d.charAt(0).toUpperCase()+d.slice(1);
+  const d=trnPeriode(t),dt=d.charAt(0).toUpperCase()+d.slice(1);
   centre(dt,y+74,une(dt,W-200,46,30),C.clair);
   if(t.lieu){const lt='📍 '+t.lieu;centre(lt,y+128,une(lt,W-260,34,22,500),C.surFonce,500);}
   // Logo du club dans un médaillon (blanc, liseré clair puis noir) posé sur la pointe du bandeau
@@ -697,8 +734,9 @@ async function trnInvDessiner(){
   else{g.font='120px system-ui';g.fillStyle='#111';g.textAlign='center';g.textBaseline='middle';g.fillText('⚽',cx,ly+6);g.textBaseline='alphabetic';}
   // Catégories (pastilles foncées)
   let py=py0;
-  rows.forEach((r,ri)=>{let x=cx-rw[ri]/2;r.forEach(i=>{rr(x,py,pw[i],62,31);g.fillStyle=C.fonce;g.fill();
-    g.font=F(36);g.fillStyle=C.surFonce;g.textAlign='center';g.fillText(cats[i],x+pw[i]/2,py+44);x+=pw[i]+gap;});py+=76;});
+  rows.forEach((r,ri)=>{let x=cx-rw[ri]/2;r.forEach(i=>{const c=cats[i];rr(x,py,pw[i],62,31);
+    if(c.jour){g.lineWidth=4;g.strokeStyle=C.fonce;g.stroke();g.fillStyle=C.surClair;}else{g.fillStyle=C.fonce;g.fill();g.fillStyle=C.surFonce;}
+    g.font=F(36);g.textAlign='center';g.fillText(c.t,x+pw[i]/2,py+44);x+=pw[i]+gap;});py+=76;});
   // Phrase d'accroche
   if(acc)centre(acc,py+40,une(acc,W-220,40,24,500),C.surClair,500);
   // QR code dans une carte blanche à liseré foncé
@@ -791,8 +829,8 @@ async function trnReseauRender(){
     const lignes=[t.date_limite?`📅 Inscription avant le ${new Date(t.date_limite+'T12:00').toLocaleDateString('fr-BE',{day:'numeric',month:'long'})}`:'',
       trnFrais(t)?'💶 '+trnFrais(t):'',t.paiement?'💳 '+t.paiement:'',t.max_par_club?`👥 ${t.max_par_club} équipe${t.max_par_club>1?'s':''} max par club et par catégorie`:'',t.contact?'☎️ '+t.contact:''].filter(Boolean);
     return `<div class="card trn-an" style="cursor:default">
-      <div class="trn-ins-h"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${esc(t.nom)}</div><div class="trn-sous">${esc(t.club_nom)}${t.km!=null?' · '+String(t.km).replace('.',',')+' km':''} · ${esc(trnJour(t.jour))}</div>${t.lieu?`<div class="trn-sous">📍 ${esc(t.lieu)}</div>`:''}</div>${t.invite?'<span class="pill pb">Invitation</span>':''}</div>
-      <div class="trn-places">${tabs.map(x=>{const plein=x.places&&x.prises>=x.places;return `<span class="trn-place${plein?' plein':''}">${esc(x.nom)}${x.format?' · '+esc(formatLabel(x.format)):''}${x.niveau?' · niv. '+esc(x.niveau):''}${x.annees?' · '+esc(x.annees):''} — ${plein?'complet':x.places?(x.places-x.prises)+' place'+(x.places-x.prises>1?'s':'')+' sur '+x.places:'places libres'}</span>`;}).join('')}</div>
+      <div class="trn-ins-h"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${esc(t.nom)}</div><div class="trn-sous">${esc(t.club_nom)}${t.km!=null?' · '+String(t.km).replace('.',',')+' km':''} · ${esc(trnPeriode(t))}</div>${t.lieu?`<div class="trn-sous">📍 ${esc(t.lieu)}</div>`:''}</div>${t.invite?'<span class="pill pb">Invitation</span>':''}</div>
+      <div class="trn-places">${tabs.map(x=>{const plein=x.places&&x.prises>=x.places;return `<span class="trn-place${plein?' plein':''}">${esc(x.nom)}${trnMulti(t)&&x.jour?' · '+esc(trnJourCourt(x.jour)):''}${x.format?' · '+esc(formatLabel(x.format)):''}${x.niveau?' · niv. '+esc(x.niveau):''}${x.annees?' · '+esc(x.annees):''} — ${plein?'complet':x.places?(x.places-x.prises)+' place'+(x.places-x.prises>1?'s':'')+' sur '+x.places:'places libres'}</span>`;}).join('')}</div>
       ${lignes.map(l=>`<div class="trn-sous">${esc(l)}</div>`).join('')}
       ${t.infos?`<div class="trn-infos">${esc(t.infos)}</div>`:''}
       <div style="margin-top:10px">${ouvert?`<button class="badd" onclick="trnInsOuvrir('${t.id}')">S'inscrire</button>`:'<span class="pill pgr">Inscriptions closes</span>'}</div></div>`;
@@ -808,7 +846,7 @@ function trnInsOuvrir(id){
   const mes=teams.filter(x=>x.club_id&&x.club_id!==t.club_id&&isTeamStaff(x));
   if(!mes.length)return showToast('Aucune équipe que tu encadres ne peut s\'inscrire','err');
   document.getElementById('trn-i-titre').textContent='Inscription · '+t.nom;
-  document.getElementById('trn-i-tab').innerHTML=tabs.map(x=>`<option value="${x.id}">${esc(x.nom)}${x.places?' ('+(x.places-x.prises)+' place'+(x.places-x.prises>1?'s':'')+')':''}</option>`).join('');
+  document.getElementById('trn-i-tab').innerHTML=tabs.map(x=>`<option value="${x.id}">${esc(x.nom)}${trnMulti(t)&&x.jour?' · '+esc(trnJourCourt(x.jour)):''}${x.places?' ('+(x.places-x.prises)+' place'+(x.places-x.prises>1?'s':'')+')':''}</option>`).join('');
   // Équipe proposée : celle dont la catégorie correspond au 1er tableau, sinon l'équipe courante
   document.getElementById('trn-i-team').innerHTML=mes.map(x=>`<option value="${x.id}">${esc(x.nom)} (${esc(x.categorie)})</option>`).join('');
   const sameCat=mes.find(x=>tabs[0]&&x.categorie===tabs[0].nom);if(sameCat)document.getElementById('trn-i-team').value=sameCat.id;else if(CT&&mes.some(x=>x.id===CT.id))document.getElementById('trn-i-team').value=CT.id;

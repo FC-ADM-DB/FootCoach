@@ -133,19 +133,21 @@ async function vider(): Promise<Response> {
       continue;
     }
     // Bouton : page précise (réponse à une proposition, invitation) ou accueil de l'app.
-    // Destinataire sans compte (club extérieur) : vouvoiement et ligne discrète sur FootLink.
+    // Destinataire sans compte (club extérieur) : vouvoiement, pas de promotion de l'app pour
+    // l'instant (choix du 2026-12-18) et pas de bouton « Ouvrir FootLink » s'il n'y a pas de page précise.
     const url = appUrl.replace(/\/$/, "") + (n.lien ?? "");
     const bouton = n.bouton ?? "Ouvrir FootLink";
+    const avecBouton = !(n.externe && !n.lien);
     const bonjour = n.prenom ? `Bonjour ${n.prenom},` : "Bonjour,";
     const pied = n.externe
-      ? `Vous recevez cet e-mail car un club vous a contacté via FootLink. Votre club peut aussi utiliser FootLink gratuitement : ${appUrl}`
+      ? `Vous recevez cet e-mail suite à un échange avec un club (inscription à un tournoi ou proposition de match).`
       : `Tu reçois cet e-mail car tu fais partie de l'encadrement d'une équipe ou d'un club sur FootLink ` +
         `(ou tu es parent d'un joueur). Pour ne plus recevoir d'e-mails : FootLink → Mon profil → décocher « Recevoir les e-mails ».`;
-    const texte = `${bonjour}\n\n${n.texte}\n\n${bouton} : ${url}\n\n—\n${pied}` +
+    const texte = `${bonjour}\n\n${n.texte}\n\n${avecBouton ? `${bouton} : ${url}\n\n` : ""}—\n${pied}` +
       (redirect ? `\n\n[TEST — destinataire réel : ${n.email}]` : "");
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1c1a17;max-width:560px">` +
       `<p>${esc(bonjour)}</p><p>${esc(n.texte).replace(/\n/g, "<br>")}</p>` +
-      `<p><a href="${esc(url)}" style="display:inline-block;background:#00d68f;color:#0a1628;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(bouton)}</a></p>` +
+      (avecBouton ? `<p><a href="${esc(url)}" style="display:inline-block;background:#00d68f;color:#0a1628;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(bouton)}</a></p>` : "") +
       `<p style="font-size:12px;color:#6b665a">${esc(pied).replace(esc(appUrl), `<a href="${esc(appUrl)}" style="color:#6b665a">${esc(appUrl)}</a>`)}` +
       (redirect ? `<br>[TEST — destinataire réel : ${esc(n.email)}]` : "") + `</p></div>`;
     try {

@@ -145,6 +145,34 @@ begin
   return (select contact_tel from public.mes_inscriptions() where origine = 'qr' limit 1);
 end $f$;
 
+-- C8 : tournoi publié sur 2 jours, U11 le 2e jour (droits de l'appelant) → « jour U11 - premier jour »
+create or replace function pg_temp.deux_jours() returns text language plpgsql as $f$
+declare d date;
+begin
+  update public.tournois set jour_fin = jour + 1 where id = 'a0000000-0000-4000-a000-000000000001' returning jour into d;
+  update public.tournoi_tableaux set jour = d + 1 where id = 'a1000000-0000-4000-a000-000000000003';
+  return ((select jour from public.tournoi_tableaux where id = 'a1000000-0000-4000-a000-000000000003') - d)::text;
+end $f$;
+-- C8 : puis le tournoi est avancé d'une semaine → décalage de U11 par rapport au nouveau 1er jour
+create or replace function pg_temp.deux_jours_deplaces() returns text language plpgsql as $f$
+declare d date;
+begin
+  perform pg_temp.deux_jours();
+  update public.tournois set jour = jour + 7, jour_fin = jour_fin + 7 where id = 'a0000000-0000-4000-a000-000000000001' returning jour into d;
+  return ((select jour from public.tournoi_tableaux where id = 'a1000000-0000-4000-a000-000000000003') - d)::text;
+end $f$;
+-- C8 : jour de U11 vu par la page d'inscription ; e-mail d'une inscription en U10 (mis au 2e jour)
+create or replace function pg_temp.deux_jours_publics() returns text language plpgsql security definer as $f$
+declare d date; r text;
+begin
+  perform pg_temp.deux_jours();
+  select jour into d from public.tournois where id = 'a0000000-0000-4000-a000-000000000001';
+  update public.tournoi_tableaux set jour = d + 1 where id = 'a1000000-0000-4000-a000-000000000001';   -- U10 aussi le 2e jour
+  select ((tb->>'jour')::date - d)::text into r from jsonb_array_elements(public.tournoi_inscription_publique('testqr-ouvert')->'tableaux') tb where tb->>'nom' = 'U11';
+  return r || ',mail=' || (public.notif_ins_resume((select i from public.tournoi_inscriptions i where id = 'a4000000-0000-4000-a000-000000000001'))
+                           like '%' || public.notif_jour(d + 1) || '%')::text;
+end $f$;
+
 -- Crée un club puis compte, dans une requête SUIVANTE, si l'appelant en est CQ
 -- (dans une même requête, la ligne tout juste créée n'est pas encore visible).
 create or replace function pg_temp.creer_club_et_verifier_cq() returns int language plpgsql as $$
@@ -1197,6 +1225,24 @@ insert into r (qui, test, attendu, obtenu) values
  ('Coach B', '[C7] modifie une demande du tournoi du club A', 'refusé', pg_temp.essai($q$select pg_temp.qr_modifier()$q$)),
  ('Coach B', '[C7] accepte une demande du tournoi du club A', 'refusé', pg_temp.essai($q$select pg_temp.qr_accepter()$q$)),
  ('Coach B', '[C7] voit les coordonnées d''une demande', '0', pg_temp.essai($q$select 1 where pg_temp.qr_contact() is not null$q$));
+reset role;
+
+-- ===== C8 tournoi sur plusieurs jours =====
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000001","role":"authenticated"}', false);
+set role authenticated;
+insert into r (qui, test, attendu, obtenu) values
+ ('Coach A', '[C8] tournoi sur 2 jours, U11 le 2e jour', '1', pg_temp.essai($q$select 1 where pg_temp.deux_jours() = '1'$q$)),
+ ('Coach A', '[C8] catégorie hors des dates du tournoi', 'refusé', pg_temp.essai($q$update tournoi_tableaux set jour = (select jour + 3 from tournois where id = 'a0000000-0000-4000-a000-000000000001') where id = 'a1000000-0000-4000-a000-000000000003'$q$)),
+ ('Coach A', '[C8] tournoi de plus de 7 jours', 'refusé', pg_temp.essai($q$update tournois set jour_fin = jour + 7 where id = 'a0000000-0000-4000-a000-000000000001'$q$)),
+ ('Coach A', '[C8] dernier jour avant le premier', 'refusé', pg_temp.essai($q$update tournois set jour_fin = jour - 1 where id = 'a0000000-0000-4000-a000-000000000001'$q$)),
+ ('Coach A', '[C8] tournoi déplacé : U11 reste le 2e jour', '1', pg_temp.essai($q$select 1 where pg_temp.deux_jours_deplaces() = '1'$q$)),
+ ('Coach A', '[C8] page d''inscription et e-mail : jour de la catégorie', '1', pg_temp.essai($q$select 1 where pg_temp.deux_jours_publics() = '1,mail=true'$q$));
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000002","role":"authenticated"}', false);
+set role authenticated;
+insert into r (qui, test, attendu, obtenu) values
+ ('Délégué A', '[C8] change le jour d''une catégorie', '0', pg_temp.essai($q$update tournoi_tableaux set jour = null where id = 'a1000000-0000-4000-a000-000000000003'$q$)),
+ ('Délégué A', '[C8] passe le tournoi sur 2 jours', '0', pg_temp.essai($q$update tournois set jour_fin = jour + 1 where id = 'a0000000-0000-4000-a000-000000000001'$q$));
 reset role;
 select set_config('request.jwt.claims', '', false);
 

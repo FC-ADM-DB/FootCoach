@@ -1083,3 +1083,4 @@ body.sans-role #page-home .srow,body.sans-role #page-home .qgrid,body.sans-role 
   #trn-print img{width:100%;max-height:100vh;object-fit:contain;display:block;margin:0 auto}
   @page{margin:8mm}
 }
+.club-chooser button .trn-jc{font-size:10px;font-weight:500;opacity:.75;margin-left:2px}
