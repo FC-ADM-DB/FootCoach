@@ -6,9 +6,8 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0a1628">
 <meta property="og:title" content="Inscription au tournoi">
-<meta property="og:description" content="Inscrivez votre équipe au tournoi en une minute, sans créer de compte, via FootLink.">
-<meta property="og:site_name" content="FootLink">
-<title>Inscription au tournoi — FootLink</title>
+<meta property="og:description" content="Inscrivez votre équipe au tournoi en une minute, sans créer de compte.">
+<title>Inscription au tournoi</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -16,7 +15,8 @@
 /* Inscription à un tournoi par QR code (inscription.html?l=<lien>) : une équipe sans
    compte FootLink choisit sa catégorie et laisse ses coordonnées. Données via
    tournoi_inscription_publique / tournoi_inscrire_public uniquement. Aux couleurs du
-   club organisateur : --fonce = la plus foncée de ses deux couleurs, --clair = l'autre. */
+   club organisateur : --fonce = la plus foncée de ses deux couleurs, --clair = l'autre.
+   Pas de promotion de l'application sur cette page pour l'instant : seulement le lien légal. */
 :root{
   --fonce:#0a1628;--clair:#00d68f;--sur-fonce:#fff;--sur-clair:#1c1a17;
   --soft:#f6f4ee;--ink:#1c1a17;--ink2:#5d5646;--line:#e6e1d3;--card:#fff;
@@ -100,7 +100,7 @@ footer b{color:var(--ink)}
   <div class="org" id="org"></div>
 </div></div>
 <main id="main"><div class="card vide"><p>Chargement…</p></div></main>
-<footer>Inscription gérée avec <b>FootLink</b>, l'application gratuite des clubs de football de jeunes.<br><a href="./">Découvrir FootLink</a> · <a href="confidentialite.html">Confidentialité</a></footer>
+<footer><a href="confidentialite.html">Confidentialité</a></footer>
 <script>
 const SB_DEMO=/^foot-coach-git-demo-/.test(location.hostname);
 const SB_URL=SB_DEMO?'https://shdmzyfdzczhwibwnvdn.supabase.co':'https://oejcfjthamzgnudofcwi.supabase.co';
@@ -218,8 +218,7 @@ function fini(statut,tb,v){
     :['✉️','wait','Demande envoyée !',`${esc(T.club.nom)} va confirmer votre inscription : vous recevrez sa réponse par e-mail (${esc(v('mail'))}).`];
   document.getElementById('main').innerHTML=`<div class="card fin"><div class="rond ${cls}">${rond}</div><h3>${titre}</h3><p>${texte}</p>
     <div class="recap"><b>${esc(T.nom)}</b><br>${esc(jour(T.jour,true))}${T.lieu?' · '+esc(T.lieu):''}<br>Catégorie <b>${esc(tb.nom)}</b> · ${esc(equipe)}${frais(T)?'<br>Participation : '+esc(frais(T))+(T.paiement?' — '+esc(T.paiement):''):''}</div>
-    <button class="go sec" onclick="location.reload()">Inscrire une autre équipe</button></div>
-    <div class="card" style="text-align:center"><b>Et si votre club utilisait FootLink ?</b><p style="font-size:14px;color:var(--ink2);margin-top:6px;line-height:1.5">Gratuit : effectifs, convocations, matchs en direct, tournois, trouver des adversaires.</p><p style="margin-top:8px"><a href="./" style="color:var(--fonce);font-weight:700">Créer un compte pour mon club →</a></p></div>`;
+    <button class="go sec" onclick="location.reload()">Inscrire une autre équipe</button></div>`;
   scrollTo({top:0,behavior:'smooth'});
 }
 charger();

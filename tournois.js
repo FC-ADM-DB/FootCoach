@@ -716,8 +716,8 @@ async function trnInvDessiner(){
   if(sous)centre(sous,ya+48,une(sous,W-180,32,20,500),C.surClair,500);
   // Pied : organisateur
   rr(40,H-140,W-80,100,30);g.fillStyle=C.fonce;g.fill();
-  const on='Organisé par '+(club.nom||'');centre(on,H-96,une(on,W-200,38,24),C.surFonce);
-  centre('Inscription en ligne avec FootLink',H-58,24,C.clair,500,1);
+  // Pas de mention de FootLink sur l'invitation pour l'instant (choix de David)
+  const on='Organisé par '+(club.nom||'');centre(on,H-77,une(on,W-200,40,24),C.surFonce);
   // Aperçu + fichier
   const img=document.getElementById('trn-inv-img');
   cv.toBlob(b=>{trnInvBlob=b;if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);const u=URL.createObjectURL(b);img.dataset.url=u;img.src=u;document.getElementById('trn-inv-wait').style.display='none';},'image/png');
