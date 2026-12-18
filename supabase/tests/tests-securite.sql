@@ -107,6 +107,44 @@ end $f$;
 -- C5 : la lecture des e-mails externes exige les droits du propriétaire (file privée)
 alter function pg_temp.notif_ext(text, text) security definer;
 
+-- C7 : inscription par QR code. qr_creer (droits du propriétaire, comme une équipe sans
+-- compte) crée une demande en U12 ; les autres fonctions agissent avec les droits de l'appelant.
+create or replace function pg_temp.qr_creer() returns uuid language plpgsql security definer as $f$
+begin
+  perform public.tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000004', 'FC Scan', 'U12', 'Léa',
+                                         'scan@exemple.invalid', '0470 99 88 77', 'Bonjour');
+  return (select id from public.tournoi_inscriptions where contact_email = 'scan@exemple.invalid');
+end $f$;
+-- Mode automatique : « statut,equipes=<équipes du tableau U12> »
+create or replace function pg_temp.qr_auto() returns text language plpgsql security definer as $f$
+declare s text;
+begin
+  update public.tournois set inscription_auto = true where id = 'a0000000-0000-4000-a000-000000000001';
+  s := public.tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000004', 'FC Auto', 'U12', 'Paul',
+                                      'auto@exemple.invalid', '0470 11 22 33');
+  return s || ',equipes=' || (select count(*) from public.tournoi_equipes where tableau_id = 'a1000000-0000-4000-a000-000000000004');
+end $f$;
+-- L'appelant change la demande de club et de catégorie (U12 → U9) : nom obtenu
+create or replace function pg_temp.qr_modifier() returns text language plpgsql as $f$
+declare v uuid := pg_temp.qr_creer();
+begin
+  perform public.tournoi_inscription_modifier(v, 'a1000000-0000-4000-a000-000000000002', 'FC Scanné', 'U9', 'Léa', 'scan@exemple.invalid', '0470 99 88 77');
+  return (select nom from public.tournoi_inscriptions where id = v and tableau_id = 'a1000000-0000-4000-a000-000000000002');
+end $f$;
+-- L'appelant accepte la demande : « statut,equipes=<équipes du tableau U12> »
+create or replace function pg_temp.qr_accepter() returns text language plpgsql as $f$
+declare v uuid := pg_temp.qr_creer(); s text;
+begin
+  s := public.tournoi_inscription_agir(v, 'accepter');
+  return s || ',equipes=' || (select count(*) from public.tournoi_equipes where tableau_id = 'a1000000-0000-4000-a000-000000000004');
+end $f$;
+-- Téléphone de la demande tel que « mes inscriptions » le donne à l'appelant
+create or replace function pg_temp.qr_contact() returns text language plpgsql as $f$
+begin
+  perform pg_temp.qr_creer();
+  return (select contact_tel from public.mes_inscriptions() where origine = 'qr' limit 1);
+end $f$;
+
 -- Crée un club puis compte, dans une requête SUIVANTE, si l'appelant en est CQ
 -- (dans une même requête, la ligne tout juste créée n'est pas encore visible).
 create or replace function pg_temp.creer_club_et_verifier_cq() returns int language plpgsql as $$
@@ -1108,6 +1146,57 @@ insert into r (qui, test, attendu, obtenu) values
  ('Externe', '[T2] crée un terrain dans le club A', 'refusé', pg_temp.essai($q$insert into terrains(club_id, nom) values ('50000000-0000-4000-a000-0000000000a1', 'Intrus')$q$)),
  ('Externe', '[T2] voit les terrains du club A', '0', pg_temp.essai($q$select 1 from terrains where club_id = '50000000-0000-4000-a000-0000000000a1'$q$)),
  ('Externe', '[T3] choisit le terrain d''une proposition', 'refusé', pg_temp.essai($q$select proposition_terrain('00000000-0000-0000-0000-000000000000', null)$q$));
+reset role;
+
+-- ===== C7 inscription aux tournois par QR code =====
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+set role anon;
+insert into r (qui, test, attendu, obtenu) values
+ ('Visiteur', '[C7] page d''inscription : places U10 (3 / 4)', '1', pg_temp.essai($q$select 1 from jsonb_array_elements(tournoi_inscription_publique('testqr-ouvert')->'tableaux') tb where tb->>'nom' = 'U10' and (tb->>'prises')::int = 3 and (tb->>'places')::int = 4$q$)),
+ ('Visiteur', '[C7] page d''inscription : aucun nom d''équipe inscrite', '0', pg_temp.essai($q$select 1 where tournoi_inscription_publique('testqr-ouvert')::text ~* '(Visiteurs FC|TEST Club C|TEST U10|TEST Club B)'$q$)),
+ ('Visiteur', '[C7] lien inconnu : rien', '0', pg_temp.essai($q$select 1 where tournoi_inscription_publique('inconnu') is not null$q$)),
+ ('Visiteur', '[C7] lien d''un tournoi fermé : « fermé »', '1', pg_temp.essai($q$select 1 where (tournoi_inscription_publique('testqr-ferme')->>'ouvert')::boolean = false$q$)),
+ ('Visiteur', '[C7] s''inscrit (validation) → envoyée', '1', pg_temp.essai($q$select 1 where tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000004', 'FC Scan', 'U12', 'Léa', 'scan@exemple.invalid', '0470 99 88 77') = 'envoyee'$q$)),
+ ('Visiteur', '[C7] places déjà demandées → liste d''attente (U10)', '1', pg_temp.essai($q$select 1 where tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000001', 'FC Attente', null, 'Max', 'att@exemple.invalid', '0470 00 00 01') = 'attente'$q$)),
+ ('Visiteur', '[C7] s''inscrit dans une catégorie complète', 'refusé', pg_temp.essai($q$select tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000003', 'FC Plein', null, 'Max', 'plein@exemple.invalid', '0470 00 00 02')$q$)),
+ ('Visiteur', '[C7] s''inscrit via un lien fermé', 'refusé', pg_temp.essai($q$select tournoi_inscrire_public('testqr-ferme', 'a1000000-0000-4000-a000-000000000004', 'FC Fermé', null, 'Max', 'ferme@exemple.invalid', '0470 00 00 03')$q$)),
+ ('Visiteur', '[C7] s''inscrit dans une catégorie hors du tournoi', 'refusé', pg_temp.essai($q$select tournoi_inscrire_public('testqr-ouvert', '99999999-0000-4000-a000-000000000001', 'FC Ailleurs', null, 'Max', 'ailleurs@exemple.invalid', '0470 00 00 04')$q$)),
+ ('Visiteur', '[C7] s''inscrit avec un e-mail invalide', 'refusé', pg_temp.essai($q$select tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000004', 'FC Mail', null, 'Max', 'pas-un-mail', '0470 00 00 05')$q$)),
+ ('Visiteur', '[C7] club déjà au maximum (TEST Club C en U10, max 1)', 'refusé', pg_temp.essai($q$select tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000001', 'test club c', 'B', 'Max', 'c@exemple.invalid', '0470 00 00 06')$q$)),
+ ('Visiteur', '[C7] inscrit deux fois la même équipe', 'refusé', pg_temp.essai($q$select tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000001', 'TEST Club B', 'U9', 'Max', 'b@exemple.invalid', '0470 00 00 07')$q$)),
+ ('Visiteur', '[C7] e-mail « demande reçue » à l''équipe', 'scan@exemple.invalid', pg_temp.notif_ext($q$select tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000004', 'FC Scan', 'U12', 'Léa', 'scan@exemple.invalid', '0470 99 88 77')$q$, 'insq_recue')),
+ ('Visiteur', '[C7] e-mail « nouvelle inscription » à l''organisateur', '001,006', pg_temp.notif_test($q$select tournoi_inscrire_public('testqr-ouvert', 'a1000000-0000-4000-a000-000000000004', 'FC Scan', 'U12', 'Léa', 'scan@exemple.invalid', '0470 99 88 77')$q$, 'ins_recue')),
+ ('Visiteur', '[C7] lit les inscriptions', '0', pg_temp.essai($q$select 1 from tournoi_inscriptions$q$)),
+ ('Visiteur', '[C7] obtient le lien d''inscription', 'refusé', pg_temp.essai($q$select tournoi_lien_inscription('a0000000-0000-4000-a000-000000000001')$q$)),
+ ('Visiteur', '[C7] place une équipe directement', 'refusé', pg_temp.essai($q$select tournoi_equipe_placer('a4000000-0000-4000-a000-000000000001')$q$)),
+ ('Visiteur', '[C7] modifie une inscription', 'refusé', pg_temp.essai($q$select pg_temp.qr_modifier()$q$));
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000001","role":"authenticated"}', false);
+set role authenticated;
+insert into r (qui, test, attendu, obtenu) values
+ ('Coach A', '[C7] obtient le lien d''inscription', '1', pg_temp.essai($q$select 1 where tournoi_lien_inscription('a0000000-0000-4000-a000-000000000001') = 'testqr-ouvert'$q$)),
+ ('Coach A', '[C7] nouveau lien : l''ancien ne marche plus', '1', pg_temp.essai($q$select 1 where tournoi_lien_inscription('a0000000-0000-4000-a000-000000000001', true) <> 'testqr-ouvert'$q$)),
+ ('Coach A', '[C7] mode automatique : équipe acceptée et placée', '1', pg_temp.essai($q$select 1 where pg_temp.qr_auto() = 'acceptee,equipes=1'$q$)),
+ ('Coach A', '[C7] mode automatique : e-mail à l''organisateur (sauf lui-même)', '006', pg_temp.notif_test($q$select pg_temp.qr_auto()$q$, 'ins_recue')),
+ ('Coach A', '[C7] mode automatique : e-mail « confirmée » à l''équipe', 'auto@exemple.invalid', pg_temp.notif_ext($q$select pg_temp.qr_auto()$q$, 'insq_confirmee')),
+ ('Coach A', '[C7] voit le téléphone de la demande', '1', pg_temp.essai($q$select 1 where pg_temp.qr_contact() = '0470 99 88 77'$q$)),
+ ('Coach A', '[C7] modifie la demande (club, catégorie)', '1', pg_temp.essai($q$select 1 where pg_temp.qr_modifier() = 'FC Scanné U9'$q$)),
+ ('Coach A', '[C7] accepte la demande : équipe placée', '1', pg_temp.essai($q$select 1 where pg_temp.qr_accepter() = 'acceptee,equipes=1'$q$)),
+ ('Coach A', '[C7] acceptation : e-mail « confirmée » à l''équipe', 'scan@exemple.invalid', pg_temp.notif_ext($q$select pg_temp.qr_accepter()$q$, 'insq_confirmee'));
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000002","role":"authenticated"}', false);
+set role authenticated;
+insert into r (qui, test, attendu, obtenu) values
+ ('Délégué A', '[C7] obtient le lien d''inscription', 'refusé', pg_temp.essai($q$select tournoi_lien_inscription('a0000000-0000-4000-a000-000000000001')$q$)),
+ ('Délégué A', '[C7] modifie une demande', 'refusé', pg_temp.essai($q$select pg_temp.qr_modifier()$q$));
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000003","role":"authenticated"}', false);
+set role authenticated;
+insert into r (qui, test, attendu, obtenu) values
+ ('Coach B', '[C7] obtient le lien d''un tournoi du club A', 'refusé', pg_temp.essai($q$select tournoi_lien_inscription('a0000000-0000-4000-a000-000000000001')$q$)),
+ ('Coach B', '[C7] modifie une demande du tournoi du club A', 'refusé', pg_temp.essai($q$select pg_temp.qr_modifier()$q$)),
+ ('Coach B', '[C7] accepte une demande du tournoi du club A', 'refusé', pg_temp.essai($q$select pg_temp.qr_accepter()$q$)),
+ ('Coach B', '[C7] voit les coordonnées d''une demande', '0', pg_temp.essai($q$select 1 where pg_temp.qr_contact() is not null$q$));
 reset role;
 select set_config('request.jwt.claims', '', false);
 

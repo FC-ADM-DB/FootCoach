@@ -74,7 +74,7 @@ async function renderTournois(){
   const auj=todayIso();
   // Tournoi d'un autre club (inscription acceptée) : « Organisé par … »
   const orgNom=t=>teams.some(x=>x.club_id===t.club_id)?'':(trnInscr.find(i=>i.tournoi_id===t.id)?.club_organisateur||'un autre club');
-  const carte=t=>{const o=orgNom(t);return `<div class="card" onclick="trnOuvrir('${t.id}')"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">${esc(t.nom)}</div><div style="font-size:12px;color:var(--text2)">${esc(trnJour(t.jour))}${t.lieu?' · '+esc(t.lieu):''}</div>${o?`<div style="font-size:12px;color:var(--blue)">Organisé par ${esc(o)} · nous sommes inscrits</div>`:''}</div>${o?'<span class="pill pb">Invité</span>':t.inscriptions?'<span class="pill pg">Inscriptions ouvertes</span>':t.publie?'<span class="pill pg">Publié</span>':'<span class="pill pgr">Brouillon</span>'}</div></div>`;};
+  const carte=t=>{const o=orgNom(t);return `<div class="card" onclick="trnOuvrir('${t.id}')"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">${esc(t.nom)}</div><div style="font-size:12px;color:var(--text2)">${esc(trnJour(t.jour))}${t.lieu?' · '+esc(t.lieu):''}</div>${o?`<div style="font-size:12px;color:var(--blue)">Organisé par ${esc(o)} · nous sommes inscrits</div>`:''}</div>${o?'<span class="pill pb">Invité</span>':t.inscriptions||t.inscription_qr?'<span class="pill pg">Inscriptions ouvertes</span>':t.publie?'<span class="pill pg">Publié</span>':'<span class="pill pgr">Brouillon</span>'}</div></div>`;};
   const avenir=trnListe.filter(t=>t.jour>=auj).reverse(),passes=trnListe.filter(t=>t.jour<auj);
   el.innerHTML=`${peutCreer?`<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="badd" onclick="trnNouveau()">+ Tournoi</button></div>`:''}
     ${!trnListe.length?`<div class="empty"><div class="empty-i">🏆</div><div class="empty-t">Aucun tournoi</div><div class="empty-s">${peutCreer?'Crée le premier tournoi du club : catégories, équipes, programme, scores et page publique.':'Les tournois de ton club apparaîtront ici.'}</div></div>`:''}
@@ -448,14 +448,31 @@ function trnHtmlInscriptions(t){
   const autres=trnClubsReseau.filter(c=>c.id!==t.club_id);
   const opt=(v,l,cur)=>`<option value="${v}"${v===cur?' selected':''}>${l}</option>`;
   const ins=trnInscr.filter(i=>i.tournoi_id===t.id&&i.cote==='organisateur');
+  // Inscription par QR code (équipe sans FootLink) : coordonnées, message, « Modifier » ; pas de messagerie (pas de compte)
+  const contact=i=>i.origine!=='qr'?'':`<div class="trn-qr-ct">${i.contact_nom?`<span>👤 ${esc(i.contact_nom)}</span>`:''}${i.contact_tel?`<a href="tel:${esc(i.contact_tel.replace(/[^\d+]/g,''))}">📞 ${esc(i.contact_tel)}</a>`:''}${i.contact_email?`<a href="mailto:${esc(i.contact_email)}">✉️ ${esc(i.contact_email)}</a>`:''}</div>${i.message_externe?`<div class="trn-infos">${esc(i.message_externe)}</div>`:''}`;
   const ligne=i=>{const[c,l]=TRN_STATUT[i.statut]||['pgr',i.statut];
-    return `<div class="trn-ins"><div class="trn-ins-h"><div style="flex:1;min-width:0"><b>${esc(i.nom)}</b><div class="trn-sous">${esc(i.tableau_nom)} · ${new Date(i.created_at).toLocaleDateString('fr-BE',{day:'numeric',month:'short'})}</div></div><span class="pill ${c}">${esc(l)}</span></div>
+    return `<div class="trn-ins"><div class="trn-ins-h"><div style="flex:1;min-width:0"><b>${esc(i.nom)}</b>${i.origine==='qr'?' <span class="pill pb">📱 QR code</span>':''}<div class="trn-sous">${esc(i.tableau_nom)} · ${new Date(i.created_at).toLocaleDateString('fr-BE',{day:'numeric',month:'short'})}</div></div><span class="pill ${c}">${esc(l)}</span></div>
+      ${contact(i)}
       <div class="trn-ins-a">${i.statut==='envoyee'?`<button class="badd" onclick="trnAgir('${i.id}','accepter')">Accepter</button><button class="bsec" onclick="trnAgir('${i.id}','refuser')">Refuser</button>`:''}
-      ${i.statut==='acceptee'?`<button class="bsec" onclick="trnAgirConfirme('${i.id}','desister','Retirer cette équipe ? Sa place devient « Place libre » dans le programme.')">Retirer (désistement)</button>`:''}
-      <button class="bsec" onclick="trnMsgOuvrir('${i.id}')">💬 Messages${i.nb_messages?' ('+i.nb_messages+')':''}</button></div></div>`;};
+      ${i.statut==='acceptee'?`<button class="bsec" onclick="trnAgirConfirme('${i.id}','desister','Retirer cette équipe ? Sa place devient « Place libre » dans le programme.${i.origine==='qr'?' L’équipe est prévenue par e-mail.':''}')">Retirer (désistement)</button>`:''}
+      ${i.origine==='qr'?(['envoyee','acceptee'].includes(i.statut)?`<button class="bsec" onclick="trnQrModOuvrir('${i.id}')">✎ Modifier</button>`:''):`<button class="bsec" onclick="trnMsgOuvrir('${i.id}')">💬 Messages${i.nb_messages?' ('+i.nb_messages+')':''}</button>`}</div></div>`;};
   const places=trnTabs.map(tb=>{const n=trnEq.filter(e=>e.tableau_id===tb.id&&!e.libre).length;return `<span class="trn-place${tb.places&&n>=tb.places?' plein':''}">${esc(tb.nom)} : ${n}${tb.places?' / '+tb.places:''}${tb.places&&n>=tb.places?' · complet':''}</span>`;}).join('');
-  return `<div class="trn-annonce">
-    <label class="trn-chk trn-ouv"><input type="checkbox" id="ta-ouv"${t.inscriptions?' checked':''}> <b>Annonce visible et inscriptions ouvertes</b></label>
+  const sansPlaces=trnTabs.filter(tb=>!tb.places).map(tb=>tb.nom);
+  const nAttente=ins.filter(i=>i.statut==='envoyee').length;
+  return `<div class="trn-qr">
+    <div class="trn-qr-h"><span class="trn-qr-ico">📱</span><div><b>Inscription par QR code</b><div class="trn-sous">Pour les équipes qui n'ont pas FootLink : elles scannent l'invitation et s'inscrivent en une minute, sans compte.</div></div></div>
+    <label class="trn-chk trn-ouv"><input type="checkbox" id="tq-ouv"${t.inscription_qr?' checked':''} onchange="trnQrOuvrir(this.checked)"> <b>Inscriptions par QR code ouvertes</b></label>
+    <div class="fl" style="margin-top:8px">Quand une équipe s'inscrit</div>
+    <div class="trn-seg"><button class="${t.inscription_auto?'':'on'}" onclick="trnQrMode(false)">✋ Je valide chaque équipe</button><button class="${t.inscription_auto?'on':''}" onclick="trnQrMode(true)">⚡ Acceptée automatiquement</button></div>
+    <div class="trn-aide" style="margin-top:6px">${t.inscription_auto?'Les équipes sont inscrites tout de suite, dans la limite des places de chaque catégorie, et reçoivent la confirmation par e-mail. Tu peux toujours modifier ou retirer une équipe.':'Chaque demande arrive ci-dessous dans « Demandes à traiter » : tu acceptes ou refuses, l\'équipe est prévenue par e-mail. Au-delà des places, les demandes forment une liste d\'attente.'} Changer de mode ne touche pas aux inscriptions déjà reçues.</div>
+    ${sansPlaces.length?`<div class="trn-aide">⚠️ Sans nombre de places (inscriptions illimitées) : ${esc(sansPlaces.join(', '))}. À régler dans les Réglages du tableau.</div>`:''}
+    <div class="trn-btns"><button class="bp" onclick="trnInvitation()">🎟️ Invitation avec QR code</button><button class="bsec" onclick="trnQrCopier()">🔗 Copier le lien</button></div>
+    <button class="bsec trn-qr-new" onclick="trnQrNouveau()">↻ Nouveau lien (l'ancien QR code ne marchera plus)</button>
+    ${nAttente&&t.inscription_auto?`<div class="trn-aide">⏳ ${nAttente} demande${nAttente>1?'s':''} reçue${nAttente>1?'s':''} avant le passage en automatique : à traiter ci-dessous.</div>`:''}
+  </div>
+  <div class="trn-annonce">
+    <div class="trn-aide" style="margin-bottom:8px">Les réglages ci-dessous (date limite, équipes max par club, frais, contact, infos) valent aussi pour l'inscription par QR code.</div>
+    <label class="trn-chk trn-ouv"><input type="checkbox" id="ta-ouv"${t.inscriptions?' checked':''}> <b>Annonce visible et inscriptions ouvertes</b> <span style="font-weight:400">(clubs FootLink, « Trouver un match »)</span></label>
     ${club.verifie===false?'<div class="trn-aide">⚠️ Ton club n\'est pas encore vérifié : l\'annonce ne sera visible qu\'après vérification.</div>':''}
     <div class="trn-places">${places||'<span class="trn-aide">Ajoute d\'abord les catégories (+ Tableau).</span>'}</div>
     <div class="trn-aide">Une catégorie pleine (places dans ses Réglages) n'accepte plus d'inscription ; un désistement rouvre la place.</div>
@@ -514,6 +531,222 @@ async function trnAgir(id,action){
   if(document.getElementById('page-reseau')?.classList.contains('active'))trnReseauRender();
 }
 async function trnAgirConfirme(id,action,q){if(await askConfirm(q))trnAgir(id,action);}
+
+// ============ INSCRIPTION PAR QR CODE (C7) ============
+// Équipes sans FootLink : page publique inscription.html?l=<lien secret>. L'organisateur
+// ouvre / ferme, choisit le mode (validation ou automatique, modifiable à tout moment),
+// imprime ou partage l'invitation (QR code aux couleurs du club) et peut modifier une
+// inscription. Base : tournoi_lien_inscription / tournoi_inscription_modifier.
+document.body.insertAdjacentHTML('beforeend',`
+<div class="mo" id="modal-trn-qrmod"><div class="modal"><div class="mh"></div>
+  <div class="mt">Modifier l'inscription</div>
+  <div class="fg"><label class="fl">Catégorie</label><select class="sel" id="tqm-tab"></select></div>
+  <div class="trn-2"><div class="fg"><label class="fl">Club</label><input class="fi" id="tqm-club" maxlength="80"></div>
+    <div class="fg"><label class="fl">Équipe</label><input class="fi" id="tqm-eq" maxlength="40" placeholder="ex. U9 A"></div></div>
+  <div class="trn-2"><div class="fg"><label class="fl">Responsable</label><input class="fi" id="tqm-nom" maxlength="100"></div>
+    <div class="fg"><label class="fl">Téléphone</label><input class="fi" id="tqm-tel" type="tel" maxlength="30"></div></div>
+  <div class="fg"><label class="fl">E-mail</label><input class="fi" id="tqm-mail" type="email" maxlength="200"></div>
+  <div class="trn-aide" id="tqm-aide"></div>
+  <div class="mfoot"><button class="bcan" onclick="closeModal('modal-trn-qrmod')">Annuler</button><button class="bp" onclick="trnQrModSauver()">Enregistrer</button></div>
+</div></div>
+<div class="mo" id="modal-trn-inv"><div class="modal trn-inv-modal"><div class="mh"></div>
+  <div class="mt">Invitation avec QR code</div>
+  <div class="trn-inv-prev"><img id="trn-inv-img" alt="Invitation au tournoi avec QR code"><div class="trn-aide" id="trn-inv-wait">Préparation de l'invitation…</div></div>
+  <div class="fg"><label class="fl">Phrase d'accroche <span style="color:var(--text3);font-weight:400">(facultatif)</span></label><input class="fi" id="trn-inv-acc" maxlength="70" placeholder="ex. Venez fêter le printemps avec nous !" oninput="clearTimeout(trnInvT);trnInvT=setTimeout(trnInvDessiner,400)"></div>
+  <div class="fg"><label class="fl">Logo en haute qualité <span style="color:var(--text3);font-weight:400">(facultatif, plus net à l'impression)</span></label><input class="fi" id="trn-inv-logo" type="file" accept="image/*" onchange="trnInvLogo(this)"></div>
+  <div class="trn-btns"><button class="bp" onclick="trnInvPartager()">📤 Partager</button><button class="bsec" onclick="trnInvTelecharger()">⬇️ Télécharger</button><button class="bsec" onclick="trnInvImprimer()">🖨️ Imprimer</button></div>
+  <div class="mfoot"><button class="bcan" onclick="closeModal('modal-trn-inv')">Fermer</button></div>
+</div></div>
+<div id="trn-print"></div>`);
+
+const trnQrUrl=l=>location.origin+location.pathname.replace(/[^/]*$/,'')+'inscription.html?l='+l;
+async function trnQrLien(nouveau){
+  const{data,error}=await sb.rpc('tournoi_lien_inscription',{p_tournoi:trnCur.id,p_nouveau:!!nouveau});
+  if(error){showToast(isMissingFn(error)?'L\'inscription par QR code n\'est pas encore installée dans la base':'Action réservée au CQ / coordinateur','err');return null;}
+  trnCur.lien_inscription=data;return data;
+}
+async function trnQrOuvrir(v){
+  if(v&&!trnTabs.length){document.getElementById('tq-ouv').checked=false;return showToast('Ajoute d\'abord les catégories (+ Tableau)','err');}
+  if(v&&!await trnQrLien(false)){document.getElementById('tq-ouv').checked=false;return;}
+  const{error}=await sb.from('tournois').update({inscription_qr:v}).eq('id',trnCur.id);
+  if(error){document.getElementById('tq-ouv').checked=!v;return showToast('Modification refusée','err');}
+  trnCur.inscription_qr=v;showToast(v?'Inscriptions par QR code ouvertes':'Inscriptions par QR code fermées : la page l\'indique aux équipes','ok');renderTournoi();
+}
+async function trnQrMode(auto){
+  if(!!trnCur.inscription_auto===auto)return;
+  const{error}=await sb.from('tournois').update({inscription_auto:auto}).eq('id',trnCur.id);
+  if(error)return showToast('Modification refusée','err');
+  trnCur.inscription_auto=auto;
+  showToast(auto?'Mode automatique : les prochaines équipes seront acceptées directement':'Mode validation : tu valideras chaque prochaine équipe','ok');renderTournoi();
+}
+async function trnQrCopier(){
+  const l=trnCur.lien_inscription||await trnQrLien(false);if(!l)return;
+  if(!trnCur.inscription_qr)showToast('Attention : les inscriptions par QR code sont fermées','err');
+  try{await navigator.clipboard.writeText(trnQrUrl(l));if(trnCur.inscription_qr)showToast('Lien d\'inscription copié','ok');}
+  catch(e){window.open(trnQrUrl(l),'_blank');}
+}
+async function trnQrNouveau(){
+  if(!await askConfirm('Créer un nouveau lien ? Les invitations et QR codes déjà diffusés ne fonctionneront plus.'))return;
+  if(await trnQrLien(true))showToast('Nouveau lien créé : imprime ou partage la nouvelle invitation','ok');
+}
+
+// ---- Modifier une inscription par QR code ----
+let trnQrModId=null;
+function trnQrModOuvrir(id){
+  const i=trnInscr.find(x=>x.id===id);if(!i)return;trnQrModId=id;
+  document.getElementById('tqm-tab').innerHTML=trnTabs.map(tb=>`<option value="${tb.id}"${tb.id===i.tableau_id?' selected':''}>${esc(tb.nom)}</option>`).join('');
+  const s=(k,v)=>document.getElementById(k).value=v||'';
+  s('tqm-club',i.club_externe);s('tqm-eq',i.equipe_externe);s('tqm-nom',i.contact_nom);s('tqm-tel',i.contact_tel);s('tqm-mail',i.contact_email);
+  document.getElementById('tqm-aide').textContent=i.statut==='acceptee'?'Équipe déjà acceptée : si tu changes de catégorie, sa place devient « Place libre » dans l\'ancienne (programme gardé) et elle rejoint la nouvelle s\'il reste de la place.':'';
+  openModal('modal-trn-qrmod');
+}
+async function trnQrModSauver(){
+  const v=id=>document.getElementById(id).value.trim()||null;
+  if(!v('tqm-club'))return showToast('Nom du club ?','err');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('tqm-mail')||''))return showToast('Adresse e-mail invalide','err');
+  const{error}=await sb.rpc('tournoi_inscription_modifier',{p_id:trnQrModId,p_tableau:v('tqm-tab'),p_club:v('tqm-club'),p_equipe:v('tqm-eq'),p_nom:v('tqm-nom'),p_email:v('tqm-mail'),p_tel:v('tqm-tel')});
+  if(error)return showToast(/complète/i.test(error.message||'')?'Cette catégorie est complète':'Modification refusée','err');
+  closeModal('modal-trn-qrmod');showToast('Inscription modifiée','ok');
+  await trnMajInscriptions();await trnCharger(trnCur.id);renderTournoi();
+}
+
+// ---- Invitation (image A5 aux couleurs du club, avec le QR code) ----
+// Dessinée sur un canvas (pas une capture HTML) : même rendu sur iPhone, iPad et à
+// l'impression. Bibliothèque QR (qrcode-generator) chargée seulement à l'ouverture.
+let trnInvT=null,trnInvImg=null,trnInvBlob=null;
+function trnQrLib(){
+  if(window.qrcode)return Promise.resolve();
+  return new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s);});
+}
+async function trnInvitation(){
+  if(!trnTabs.length)return showToast('Ajoute d\'abord les catégories (+ Tableau)','err');
+  const l=trnCur.lien_inscription||await trnQrLien(false);if(!l)return;
+  if(!trnCur.inscription_qr)showToast('Pense à cocher « Inscriptions par QR code ouvertes »','err');
+  document.getElementById('trn-inv-img').removeAttribute('src');document.getElementById('trn-inv-wait').style.display='';
+  openModal('modal-trn-inv');
+  try{await trnQrLib();}catch(e){document.getElementById('trn-inv-wait').textContent='Connexion nécessaire pour créer le QR code. Réessaie avec du réseau.';return;}
+  trnInvDessiner();
+}
+function trnInvLogo(input){
+  const f=input.files&&input.files[0];if(!f)return;
+  const u=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{trnInvImg=img;trnInvDessiner();};img.onerror=()=>showToast('Image illisible','err');img.src=u;
+}
+const trnLum=h=>{const n=parseInt(h.slice(1),16),f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255);};
+function trnInvCouleurs(club){
+  const ok=c=>/^#[0-9a-fA-F]{6}$/.test(c||'')?c:null,a=ok(club?.couleur1),b=ok(club?.couleur2);
+  let fonce='#0a1628',clair='#00d68f';
+  if(a&&b)[fonce,clair]=trnLum(a)<=trnLum(b)?[a,b]:[b,a];else if(a||b){const x=a||b;if(trnLum(x)<.4)fonce=x;else clair=x;}
+  return{fonce,clair,surFonce:trnLum(fonce)>.45?'#1c1a17':'#ffffff',surClair:trnLum(clair)>.45?'#1c1a17':'#ffffff'};
+}
+async function trnInvDessiner(){
+  const t=trnCur;if(!t||!window.qrcode)return;
+  const club=clubOf(t.club_id)||{},C=trnInvCouleurs(club),W=1240,H=1754,cx=W/2;
+  try{await document.fonts.load('700 40px "DM Sans"');}catch(e){}
+  const F=(px,w=700)=>`${w} ${px}px "DM Sans", system-ui, Arial, sans-serif`;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();};
+  // Texte qui rétrécit pour tenir : lignes() passe aussi sur 2 lignes, une() reste sur 1
+  const lignes=(txt,max,px,min,poids)=>{let s=px;while(s>=min){g.font=F(s,poids);if(g.measureText(txt).width<=max)return{l:[txt],s};
+      const m=txt.split(' ');for(let k=1;k<m.length;k++){const a=m.slice(0,k).join(' '),b=m.slice(k).join(' ');if(g.measureText(a).width<=max&&g.measureText(b).width<=max)return{l:[a,b],s};}s-=4;}
+    g.font=F(min,poids);return{l:[txt],s:min};};
+  const une=(txt,max,px,min,poids)=>{let s=px;while(s>min){g.font=F(s,poids);if(g.measureText(txt).width<=max)break;s-=2;}return s;};
+  const centre=(txt,y,px,couleur,poids=700,esp=0)=>{g.font=F(px,poids);g.fillStyle=couleur;g.textAlign='center';g.textBaseline='alphabetic';
+    if('letterSpacing' in g)g.letterSpacing=esp+'px';g.fillText(txt,cx,y);if('letterSpacing' in g)g.letterSpacing='0px';};
+  // Mise en page calculée d'abord (catégories, accroche) pour placer le QR code sans chevauchement
+  const cats=trnTabs.map(tb=>tb.nom);g.font=F(36);
+  const pw=cats.map(c=>g.measureText(c).width+56),gap=16;
+  let rows=[[]],rw=[0];cats.forEach((c,i)=>{const r=rows.length-1;if(rows[r].length&&rw[r]+gap+pw[i]>W-200){rows.push([]);rw.push(0);}
+    const k=rows.length-1;rw[k]+=pw[i]+(rows[k].length?gap:0);rows[k].push(i);});
+  rows=rows.slice(0,2);
+  const acc=(document.getElementById('trn-inv-acc')?.value||'').trim();
+  const py0=820,apres=py0+rows.length*76+(acc?60:0);
+  const qyt=Math.max(apres+28,990),card=Math.min(460,1520-62-qyt),qy=qyt+card/2;
+  // Cadre façon écusson : filet noir, fond clair
+  g.fillStyle='#111';g.fillRect(0,0,W,H);
+  g.fillStyle=C.clair;rr(14,14,W-28,H-28,46);g.fill();
+  // Décor terrain derrière le QR code : ligne médiane, rond et point central
+  g.strokeStyle='rgba(0,0,0,.08)';g.lineWidth=10;
+  g.beginPath();g.moveTo(40,qy);g.lineTo(W-40,qy);g.stroke();
+  g.beginPath();g.arc(cx,qy,card/2+110,0,Math.PI*2);g.stroke();
+  // Bandeau du haut (couleur foncée, rayures, bas arrondi comme un blason)
+  g.save();
+  g.beginPath();g.moveTo(40,70);g.arcTo(40,40,70,40,30);g.lineTo(W-70,40);g.arcTo(W-40,40,W-40,70,30);g.lineTo(W-40,560);
+  g.quadraticCurveTo(cx,740,40,560);g.closePath();g.fillStyle=C.fonce;g.fill();g.clip();
+  g.strokeStyle='rgba(255,255,255,.07)';g.lineWidth=22;
+  for(let x=-800;x<W;x+=56){g.beginPath();g.moveTo(x,0);g.lineTo(x+800,800);g.stroke();}
+  g.restore();
+  // Textes du bandeau : « invitation », nom du tournoi (1 ou 2 lignes), date, lieu
+  // Nom sur une ligne : tout le bloc descend pour remplir le bandeau
+  const nt=lignes(t.nom.toUpperCase(),W-180,96,52,700),dy=nt.l.length>1?0:(t.lieu?44:70);
+  centre('★  INVITATION  ★',118+dy,38,C.clair,700,10);
+  let y=(nt.l.length>1?214:236)+dy;
+  nt.l.forEach((l,k)=>{if(k)y+=nt.s*1.02;centre(l,y,nt.s,C.surFonce);});
+  const d=new Date(t.jour+'T12:00').toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const dt=d.charAt(0).toUpperCase()+d.slice(1);
+  centre(dt,y+74,une(dt,W-200,46,30),C.clair);
+  if(t.lieu){const lt='📍 '+t.lieu;centre(lt,y+128,une(lt,W-260,34,22,500),C.surFonce,500);}
+  // Logo du club dans un médaillon (blanc, liseré clair puis noir) posé sur la pointe du bandeau
+  const ly=650,lr=118;
+  g.beginPath();g.arc(cx,ly,lr+18,0,Math.PI*2);g.fillStyle='#111';g.fill();
+  g.beginPath();g.arc(cx,ly,lr+13,0,Math.PI*2);g.fillStyle=C.clair;g.fill();
+  g.beginPath();g.arc(cx,ly,lr,0,Math.PI*2);g.fillStyle='#fff';g.fill();
+  const src=trnInvImg||(()=>{const l=safeLogo(club);if(!l)return null;const i=new Image();i.src=l;return i;})();
+  if(src&&!src.complete)await new Promise(r=>{src.onload=r;src.onerror=r;});
+  if(src&&src.naturalWidth){const k=Math.min(186/src.naturalWidth,186/src.naturalHeight);g.drawImage(src,cx-src.naturalWidth*k/2,ly-src.naturalHeight*k/2,src.naturalWidth*k,src.naturalHeight*k);}
+  else{g.font='120px system-ui';g.fillStyle='#111';g.textAlign='center';g.textBaseline='middle';g.fillText('⚽',cx,ly+6);g.textBaseline='alphabetic';}
+  // Catégories (pastilles foncées)
+  let py=py0;
+  rows.forEach((r,ri)=>{let x=cx-rw[ri]/2;r.forEach(i=>{rr(x,py,pw[i],62,31);g.fillStyle=C.fonce;g.fill();
+    g.font=F(36);g.fillStyle=C.surFonce;g.textAlign='center';g.fillText(cats[i],x+pw[i]/2,py+44);x+=pw[i]+gap;});py+=76;});
+  // Phrase d'accroche
+  if(acc)centre(acc,py+40,une(acc,W-220,40,24,500),C.surClair,500);
+  // QR code dans une carte blanche à liseré foncé
+  const q=qrcode(0,'M');q.addData(trnQrUrl(t.lien_inscription));q.make();
+  const n=q.getModuleCount(),m=32,cs=card-2*m,cell=cs/n,qx=cx-card/2;
+  g.save();g.shadowColor='rgba(0,0,0,.25)';g.shadowBlur=24;g.shadowOffsetY=8;rr(qx,qyt,card,card,34);g.fillStyle='#fff';g.fill();g.restore();
+  rr(qx,qyt,card,card,34);g.lineWidth=10;g.strokeStyle=C.fonce;g.stroke();
+  g.fillStyle='#111';
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))g.fillRect(Math.floor(qx+m+c*cell),Math.floor(qyt+m+r*cell),Math.ceil(cell),Math.ceil(cell));
+  // Appel à l'action et conditions
+  const ya=qyt+card+62;
+  centre('Scannez pour inscrire votre équipe',ya,une('Scannez pour inscrire votre équipe',W-160,46,34),C.surClair);
+  const sous=[t.date_limite?'Inscriptions jusqu\'au '+new Date(t.date_limite+'T12:00').toLocaleDateString('fr-BE',{day:'numeric',month:'long'}):'',
+    trnFrais(t),trnTabs.some(tb=>tb.places)?'Places limitées':''].filter(Boolean).join('  ·  ');
+  if(sous)centre(sous,ya+48,une(sous,W-180,32,20,500),C.surClair,500);
+  // Pied : organisateur
+  rr(40,H-140,W-80,100,30);g.fillStyle=C.fonce;g.fill();
+  const on='Organisé par '+(club.nom||'');centre(on,H-96,une(on,W-200,38,24),C.surFonce);
+  centre('Inscription en ligne avec FootLink',H-58,24,C.clair,500,1);
+  // Aperçu + fichier
+  const img=document.getElementById('trn-inv-img');
+  cv.toBlob(b=>{trnInvBlob=b;if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);const u=URL.createObjectURL(b);img.dataset.url=u;img.src=u;document.getElementById('trn-inv-wait').style.display='none';},'image/png');
+}
+const trnInvNom=()=>'invitation-'+(trnCur.nom||'tournoi').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()+'.png';
+async function trnInvPartager(){
+  if(!trnInvBlob)return;
+  const f=new File([trnInvBlob],trnInvNom(),{type:'image/png'});
+  const texte=`${trnCur.nom} — inscrivez votre équipe : ${trnQrUrl(trnCur.lien_inscription)}`;
+  try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:trnCur.nom,text:texte});return;}
+    if(navigator.share){await navigator.share({title:trnCur.nom,text:texte,url:trnQrUrl(trnCur.lien_inscription)});return;}}
+  catch(e){if(e.name==='AbortError')return;}
+  trnInvTelecharger();
+}
+function trnInvTelecharger(){
+  if(!trnInvBlob)return;
+  const a=document.createElement('a');a.href=URL.createObjectURL(trnInvBlob);a.download=trnInvNom();document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+}
+// Impression : la page n'affiche que l'invitation le temps de l'impression (pas de
+// fenêtre surgissante, bloquée dans la PWA iPhone)
+function trnInvImprimer(){
+  const src=document.getElementById('trn-inv-img').src;if(!src)return;
+  const p=document.getElementById('trn-print');p.innerHTML=`<img src="${src}" alt="">`;
+  document.body.classList.add('trn-impression');
+  const fin=()=>{document.body.classList.remove('trn-impression');p.innerHTML='';window.removeEventListener('afterprint',fin);};
+  window.addEventListener('afterprint',fin);
+  p.querySelector('img').decode().catch(()=>{}).then(()=>{window.print();setTimeout(fin,60000);});
+}
 
 // ---- Messages d'une inscription ----
 let trnMsgId=null;

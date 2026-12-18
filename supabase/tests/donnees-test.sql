@@ -252,6 +252,16 @@ do $c6$ begin
   end if;
 end $c6$;
 
+-- Inscription par QR code (C7, si en place) : lien ouvert sur le tournoi publié, fermé sur le brouillon
+do $c7$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournois' and column_name = 'lien_inscription') then
+    execute $c$
+      update public.tournois set lien_inscription = 'testqr-ouvert', inscription_qr = true where id = 'a0000000-0000-4000-a000-000000000001';
+      update public.tournois set lien_inscription = 'testqr-ferme', inscription_qr = false where id = 'a0000000-0000-4000-a000-000000000002';
+    $c$;
+  end if;
+end $c7$;
+
 -- Notifications (C3, si en place) : une pour Parent A, une pour Coach A ; Coach B a coupé les e-mails
 do $c3$ begin
   if to_regclass('public.notifications') is not null then

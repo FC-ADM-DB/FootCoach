@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a1628">
+<meta property="og:title" content="Inscription au tournoi">
+<meta property="og:description" content="Inscrivez votre équipe au tournoi en une minute, sans créer de compte, via FootLink.">
+<meta property="og:site_name" content="FootLink">
+<title>Inscription au tournoi — FootLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Inscription à un tournoi par QR code (inscription.html?l=<lien>) : une équipe sans
+   compte FootLink choisit sa catégorie et laisse ses coordonnées. Données via
+   tournoi_inscription_publique / tournoi_inscrire_public uniquement. Aux couleurs du
+   club organisateur : --fonce = la plus foncée de ses deux couleurs, --clair = l'autre. */
+:root{
+  --fonce:#0a1628;--clair:#00d68f;--sur-fonce:#fff;--sur-clair:#1c1a17;
+  --soft:#f6f4ee;--ink:#1c1a17;--ink2:#5d5646;--line:#e6e1d3;--card:#fff;
+  --ok:#0b8a5a;--warn:#b26a00;--ko:#c62828;
+  --font:'DM Sans',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--soft);color:var(--ink);font-family:var(--font);min-height:100vh;-webkit-text-size-adjust:100%}
+/* En-tête « invitation » : bandeau à la couleur foncée, rayures discrètes, filet clair + noir (comme un écusson) */
+.hero{position:relative;background:var(--fonce);color:var(--sur-fonce);padding:26px 18px 54px;overflow:hidden;
+  background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.06) 0 14px,transparent 14px 28px)}
+.hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:10px;background:var(--clair);box-shadow:0 4px 0 #111}
+.hero-in{max-width:620px;margin:0 auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.crest{width:96px;height:96px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 0 5px var(--clair),0 0 0 7px #111,0 10px 24px rgba(0,0,0,.25);font-size:46px;overflow:hidden}
+.crest img{width:82%;height:82%;object-fit:contain}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--clair);margin-top:6px}
+.hero h1{font-size:30px;line-height:1.08;font-weight:800;max-width:520px}
+.hero .quand{font-size:16px;font-weight:600;opacity:.95}
+.hero .org{font-size:13px;opacity:.85}
+main{max-width:620px;margin:-30px auto 0;padding:0 14px 28px;position:relative;z-index:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(40,30,0,.05)}
+.infos{display:grid;gap:10px}
+.info{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.4}
+.info .i{width:34px;height:34px;flex-shrink:0;border-radius:10px;background:color-mix(in srgb,var(--clair) 35%,white);display:flex;align-items:center;justify-content:center;font-size:17px}
+.info small{display:block;color:var(--ink2);font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.txt{margin-top:12px;background:var(--soft);border-left:4px solid var(--fonce);padding:10px 12px;border-radius:10px;white-space:pre-wrap;font-size:14px;line-height:1.5;color:var(--ink2)}
+h2{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:800;margin-bottom:12px}
+h2 .n{width:28px;height:28px;border-radius:50%;background:var(--fonce);color:var(--sur-fonce);font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.cat{position:relative;text-align:left;border:2px solid var(--line);border-radius:14px;padding:12px;background:#fff;cursor:pointer;font-family:var(--font);color:var(--ink);transition:border-color .15s,transform .1s}
+.cat:active{transform:scale(.98)}
+.cat.on{border-color:var(--fonce);background:color-mix(in srgb,var(--clair) 18%,white);box-shadow:0 0 0 3px color-mix(in srgb,var(--fonce) 18%,transparent)}
+.cat .nom{font-size:22px;font-weight:800;line-height:1}
+.cat .det{font-size:12.5px;color:var(--ink2);margin-top:4px;min-height:16px}
+.barre{height:7px;border-radius:9px;background:#eee8d8;margin-top:10px;overflow:hidden}
+.barre i{display:block;height:100%;background:var(--fonce);border-radius:9px}
+.cat .etat{font-size:13px;font-weight:700;margin-top:6px}
+.etat.ok{color:var(--ok)}.etat.att{color:var(--warn)}.etat.ko{color:var(--ko)}
+.cat.plein{cursor:not-allowed;opacity:.75;background:#faf8f3}
+.tampon{position:absolute;top:10px;right:8px;transform:rotate(8deg);border:2px solid var(--ko);color:var(--ko);font-weight:800;font-size:12px;letter-spacing:.08em;padding:2px 6px;border-radius:6px;background:#fff}
+.cat .check{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;background:var(--fonce);color:var(--sur-fonce);display:none;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.cat.on .check{display:flex}
+label.f{display:block;font-size:13px;font-weight:700;color:var(--ink2);margin:12px 0 5px}
+label.f em{font-style:normal;color:var(--ko)}
+label.f span{font-weight:400}
+input,textarea{width:100%;font-family:var(--font);font-size:16px;padding:12px;border:1.5px solid #d9d2bf;border-radius:12px;background:#fff;color:var(--ink)}
+input:focus,textarea:focus{outline:none;border-color:var(--fonce);box-shadow:0 0 0 3px color-mix(in srgb,var(--fonce) 15%,transparent)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:420px){.row{grid-template-columns:1fr}.hero h1{font-size:26px}}
+.mode{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13.5px;color:var(--ink2);line-height:1.45;background:var(--soft);border-radius:12px;padding:10px 12px}
+.go{width:100%;margin-top:16px;font-family:var(--font);font-size:17px;font-weight:800;border-radius:14px;padding:15px;cursor:pointer;border:none;background:var(--fonce);color:var(--sur-fonce);box-shadow:0 4px 0 color-mix(in srgb,var(--fonce) 60%,black)}
+.go:active{transform:translateY(2px);box-shadow:0 2px 0 color-mix(in srgb,var(--fonce) 60%,black)}
+.go:disabled{opacity:.6}
+.go.sec{background:#fff;color:var(--fonce);border:2px solid var(--fonce);box-shadow:none}
+.err{color:var(--ko);font-size:14px;font-weight:600;margin-top:10px;min-height:1em}
+.rgpd{font-size:12px;color:var(--ink2);margin-top:12px;line-height:1.5}
+.rgpd a{color:var(--ink2)}
+.fin{text-align:center;padding:26px 18px}
+.fin .rond{width:84px;height:84px;margin:0 auto 14px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:42px;color:#fff;background:var(--ok);box-shadow:0 0 0 6px color-mix(in srgb,var(--ok) 20%,white)}
+.fin .rond.att{background:var(--warn);box-shadow:0 0 0 6px color-mix(in srgb,var(--warn) 20%,white)}
+.fin .rond.wait{background:var(--fonce);box-shadow:0 0 0 6px color-mix(in srgb,var(--fonce) 20%,white)}
+.fin h3{font-size:22px;font-weight:800}
+.fin p{font-size:15px;color:var(--ink2);margin-top:8px;line-height:1.5}
+.recap{margin-top:16px;text-align:left;background:var(--soft);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.7}
+.vide{text-align:center;padding:30px 18px}
+.vide .gros{font-size:44px}
+.vide h3{font-size:20px;font-weight:800;margin-top:8px}
+.vide p{color:var(--ink2);margin-top:8px;font-size:15px;line-height:1.5}
+footer{text-align:center;font-size:12px;color:var(--ink2);padding:6px 16px 30px;line-height:1.6}
+footer a{color:var(--ink2)}
+footer b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hero"><div class="hero-in">
+  <div class="crest" id="crest">⚽</div>
+  <div class="eyebrow">Invitation · Tournoi</div>
+  <h1 id="titre">Inscription au tournoi</h1>
+  <div class="quand" id="quand"></div>
+  <div class="org" id="org"></div>
+</div></div>
+<main id="main"><div class="card vide"><p>Chargement…</p></div></main>
+<footer>Inscription gérée avec <b>FootLink</b>, l'application gratuite des clubs de football de jeunes.<br><a href="./">Découvrir FootLink</a> · <a href="confidentialite.html">Confidentialité</a></footer>
+<script>
+const SB_DEMO=/^foot-coach-git-demo-/.test(location.hostname);
+const SB_URL=SB_DEMO?'https://shdmzyfdzczhwibwnvdn.supabase.co':'https://oejcfjthamzgnudofcwi.supabase.co';
+const SB_KEY=SB_DEMO?'sb_publishable_rXiHRcgsFm6TwzFapFckQA_shM52ilJ':'sb_publishable_nhiVzYaIgNOqYkWyjsz7CQ_pkYNMYBx';
+const LIEN=(new URLSearchParams(location.search).get('l')||'').replace(/[^0-9a-zA-Z-]/g,'');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeLogo=l=>typeof l==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(l)?l:null;
+const okColor=c=>/^#[0-9a-fA-F]{6}$/.test(c||'')?c:null;
+const lum=h=>{const n=parseInt(h.slice(1),16),f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255);};
+const rpc=(fn,body)=>fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB_KEY,Authorization:`Bearer ${SB_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
+const jour=(d,an)=>{const s=new Date(d+'T12:00').toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',...(an?{year:'numeric'}:{})});return s.charAt(0).toUpperCase()+s.slice(1);};
+const frais=x=>x.frais!=null?`${String(Number(x.frais).toFixed(2)).replace('.',',').replace(',00','')} € par ${x.frais_par==='joueur'?'joueur':'équipe'}`:'';
+const fmt=f=>f?String(f).replace('v',' contre '):'';
+let T=null,choix=null;
+
+// Couleurs du club : la plus foncée pour le bandeau et les boutons, l'autre en accent
+function couleurs(c1,c2){
+  const a=okColor(c1),b=okColor(c2),r=document.documentElement.style;
+  let fonce='#0a1628',clair='#00d68f';
+  if(a&&b){[fonce,clair]=lum(a)<=lum(b)?[a,b]:[b,a];}else if(a||b){const x=a||b;if(lum(x)<.4)fonce=x;else clair=x;}
+  r.setProperty('--fonce',fonce);r.setProperty('--clair',clair);
+  r.setProperty('--sur-fonce',lum(fonce)>.45?'#1c1a17':'#fff');r.setProperty('--sur-clair',lum(clair)>.45?'#1c1a17':'#fff');
+  document.querySelector('meta[name=theme-color]').content=fonce;
+}
+function vide(ico,t,s){document.getElementById('main').innerHTML=`<div class="card vide"><div class="gros">${ico}</div><h3>${esc(t)}</h3><p>${s}</p></div>`;}
+async function charger(){
+  if(!LIEN)return vide('🔗','Lien incomplet','Scannez à nouveau le QR code de l\'invitation.');
+  try{const r=await rpc('tournoi_inscription_publique',{p_lien:LIEN});if(!r.ok)throw 0;T=await r.json();}
+  catch(e){return vide('📶','Connexion impossible','Vérifiez votre connexion internet et rechargez la page.');}
+  if(!T)return vide('🔗','Lien plus valable','Ce QR code a été remplacé par l\'organisateur. Demandez-lui la nouvelle invitation.');
+  couleurs(T.club.couleur1,T.club.couleur2);
+  const l=safeLogo(T.club.logo);if(l)document.getElementById('crest').innerHTML=`<img src="${l}" alt="${esc(T.club.nom)}">`;
+  document.getElementById('titre').textContent=T.nom;
+  document.getElementById('quand').textContent=jour(T.jour,true)+(T.lieu?' · '+T.lieu:'');
+  document.getElementById('org').textContent='Organisé par '+T.club.nom;
+  document.title='Inscription · '+T.nom+' — '+T.club.nom;
+  afficher();
+}
+function blocInfos(){
+  const L=[];
+  L.push(['📅','Date',jour(T.jour,true)]);
+  if(T.lieu||T.club.adresse)L.push(['📍','Lieu',T.lieu||T.club.adresse]);
+  if(T.date_limite)L.push(['⏳','Inscription avant le',jour(T.date_limite)]);
+  if(frais(T))L.push(['💶','Participation',frais(T)+(T.paiement?' — '+T.paiement:'')]);
+  if(T.max_par_club)L.push(['👥','Par club',`${T.max_par_club} équipe${T.max_par_club>1?'s':''} maximum par catégorie`]);
+  if(T.contact)L.push(['☎️','Contact',T.contact]);
+  return `<div class="card"><div class="infos">${L.map(([i,s,v])=>`<div class="info"><div class="i">${i}</div><div><small>${esc(s)}</small>${esc(v)}</div></div>`).join('')}</div>
+    ${T.infos?`<div class="txt">${esc(T.infos)}</div>`:''}</div>`;
+}
+// État d'une catégorie : complet (équipes acceptées), liste d'attente (places restantes déjà demandées), places libres
+function etat(x){
+  if(x.places&&x.prises>=x.places)return{k:'ko',t:'Complet',plein:true};
+  const reste=x.places?x.places-x.prises:null;
+  if(!T.auto&&x.places&&x.prises+x.attente>=x.places)return{k:'att',t:'Liste d\'attente'};
+  return{k:'ok',t:reste==null?'Places disponibles':reste+' place'+(reste>1?'s':'')+' sur '+x.places};
+}
+function afficher(){
+  const m=document.getElementById('main');
+  if(!T.ouvert){
+    const raisons={passe:['🏁','Tournoi terminé','Merci et à la prochaine !'],date:['⏳','Date limite passée','Les inscriptions sont closes. Contactez l\'organisateur si vous avez une question.'],fermees:['🔒','Inscriptions fermées','L\'organisateur a fermé les inscriptions par QR code.']};
+    const[i,t,s]=raisons[T.raison]||raisons.fermees;
+    m.innerHTML=blocInfos();m.insertAdjacentHTML('beforeend',`<div class="card vide"><div class="gros">${i}</div><h3>${esc(t)}</h3><p>${esc(s)}${T.contact?'<br><b>'+esc(T.contact)+'</b>':''}</p></div>`);return;
+  }
+  const tabs=T.tableaux||[];
+  if(!tabs.length){m.innerHTML=blocInfos()+`<div class="card vide"><div class="gros">🛠️</div><h3>Bientôt ouvert</h3><p>L'organisateur prépare les catégories du tournoi. Revenez un peu plus tard.</p></div>`;return;}
+  if(tabs.every(x=>x.places&&x.prises>=x.places)){m.innerHTML=blocInfos()+`<div class="card vide"><div class="gros">🎉</div><h3>Tournoi complet</h3><p>Toutes les catégories sont complètes. Merci de votre intérêt !${T.contact?'<br>Une place se libère parfois : <b>'+esc(T.contact)+'</b>':''}</p></div>`;return;}
+  m.innerHTML=blocInfos()+`
+    <div class="card"><h2><span class="n">1</span>Choisissez la catégorie</h2>
+      <div class="cats">${tabs.map((x,i)=>{const e=etat(x),pct=x.places?Math.min(100,Math.round(100*x.prises/x.places)):0;
+        return `<button type="button" class="cat${e.plein?' plein':''}" id="cat${i}" ${e.plein?'disabled aria-disabled="true"':`onclick="choisir(${i})"`} aria-label="${esc(x.nom)} : ${esc(e.t)}">
+          ${e.plein?'<span class="tampon">COMPLET</span>':'<span class="check">✓</span>'}
+          <div class="nom">${esc(x.nom)}</div>
+          <div class="det">${esc([fmt(x.format),x.annees,x.niveau?'niveau '+x.niveau:''].filter(Boolean).join(' · '))}</div>
+          ${x.places?`<div class="barre"><i style="width:${pct}%"></i></div>`:''}
+          <div class="etat ${e.k}">${esc(e.t)}</div></button>`;}).join('')}</div></div>
+    <div class="card"><h2><span class="n">2</span>Votre équipe</h2>
+      <div class="row"><div><label class="f" for="club">Club <em>*</em></label><input id="club" maxlength="80" autocomplete="organization" placeholder="ex. RFC Exemple"></div>
+        <div><label class="f" for="eq">Équipe <span>(si plusieurs)</span></label><input id="eq" maxlength="40" placeholder="ex. U9 A"></div></div>
+      <div class="row"><div><label class="f" for="nom">Responsable <em>*</em></label><input id="nom" maxlength="100" autocomplete="name" placeholder="Prénom et nom"></div>
+        <div><label class="f" for="tel">Téléphone (GSM) <em>*</em></label><input id="tel" type="tel" maxlength="30" autocomplete="tel" placeholder="0470 12 34 56"></div></div>
+      <label class="f" for="mail">E-mail <em>*</em> <span>(pour la confirmation)</span></label><input id="mail" type="email" maxlength="200" autocomplete="email" placeholder="vous@exemple.be">
+      <label class="f" for="msg">Message à l'organisateur <span>(facultatif)</span></label><textarea id="msg" rows="2" maxlength="1000" placeholder="ex. Nous viendrons avec 9 joueurs"></textarea>
+      <div class="mode"><span>${T.auto?'⚡':'✉️'}</span><span>${T.auto?'Inscription <b>immédiate</b> dans la limite des places : vous recevez la confirmation par e-mail.':`<b>${esc(T.club.nom)}</b> confirme chaque inscription : vous recevez sa réponse par e-mail.`}</span></div>
+      <button class="go" id="go" onclick="envoyer()">Inscrire mon équipe</button>
+      <div class="err" id="err" role="alert"></div>
+      <div class="rgpd">Vos coordonnées sont transmises uniquement à ${esc(T.club.nom)}, pour l'organisation de ce tournoi. <a href="confidentialite.html">Confidentialité</a></div>
+    </div>`;
+}
+function choisir(i){choix=i;document.querySelectorAll('.cat').forEach((e,k)=>e.classList.toggle('on',k===i));document.getElementById('err').textContent='';}
+async function envoyer(){
+  const v=id=>document.getElementById(id)?.value?.trim()||null,err=document.getElementById('err'),b=document.getElementById('go');
+  if(choix===null)return err.textContent='Choisissez une catégorie (étape 1).';
+  if(!v('club'))return err.textContent='Indiquez le nom de votre club.';
+  if(!v('nom'))return err.textContent='Indiquez le nom du responsable.';
+  if((v('tel')||'').replace(/\D/g,'').length<8)return err.textContent='Indiquez un numéro de téléphone valable.';
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('mail')||''))return err.textContent='Indiquez une adresse e-mail valide.';
+  const tb=T.tableaux[choix];
+  b.disabled=true;b.textContent='Envoi…';err.textContent='';
+  try{
+    const r=await rpc('tournoi_inscrire_public',{p_lien:LIEN,p_tableau:tb.id,p_club:v('club'),p_equipe:v('eq'),p_nom:v('nom'),p_email:v('mail'),p_tel:v('tel'),p_message:v('msg')});
+    const d=await r.json().catch(()=>null);
+    if(!r.ok)throw new Error(((d&&d.message)||'').replace(/^.*?:\s*/,'')||'Inscription impossible');
+    fini(d,tb,v);
+  }catch(e){
+    err.textContent=e.message==='Failed to fetch'?'Pas de connexion : réessayez dans un instant.':e.message;
+    b.disabled=false;b.textContent='Inscrire mon équipe';
+    // Catégorie devenue complète entre-temps : on recharge les places
+    if(/complète/i.test(e.message)){const r=await rpc('tournoi_inscription_publique',{p_lien:LIEN}).catch(()=>null);if(r&&r.ok){T=await r.json();choix=null;afficher();document.getElementById('err').textContent='Désolé, cette catégorie vient d\'être complétée.';}}
+  }
+}
+function fini(statut,tb,v){
+  const equipe=v('club')+(v('eq')?' '+v('eq'):'');
+  const[rond,cls,titre,texte]=statut==='acceptee'?['✓','','Inscription confirmée !',`Votre équipe est inscrite. Un e-mail de confirmation part vers ${esc(v('mail'))}.`]
+    :statut==='attente'?['⏳','att','Vous êtes sur liste d\'attente',`Les places restantes sont déjà demandées. ${esc(T.club.nom)} vous préviendra par e-mail si une place se libère.`]
+    :['✉️','wait','Demande envoyée !',`${esc(T.club.nom)} va confirmer votre inscription : vous recevrez sa réponse par e-mail (${esc(v('mail'))}).`];
+  document.getElementById('main').innerHTML=`<div class="card fin"><div class="rond ${cls}">${rond}</div><h3>${titre}</h3><p>${texte}</p>
+    <div class="recap"><b>${esc(T.nom)}</b><br>${esc(jour(T.jour,true))}${T.lieu?' · '+esc(T.lieu):''}<br>Catégorie <b>${esc(tb.nom)}</b> · ${esc(equipe)}${frais(T)?'<br>Participation : '+esc(frais(T))+(T.paiement?' — '+esc(T.paiement):''):''}</div>
+    <button class="go sec" onclick="location.reload()">Inscrire une autre équipe</button></div>
+    <div class="card" style="text-align:center"><b>Et si votre club utilisait FootLink ?</b><p style="font-size:14px;color:var(--ink2);margin-top:6px;line-height:1.5">Gratuit : effectifs, convocations, matchs en direct, tournois, trouver des adversaires.</p><p style="margin-top:8px"><a href="./" style="color:var(--fonce);font-weight:700">Créer un compte pour mon club →</a></p></div>`;
+  scrollTo({top:0,behavior:'smooth'});
+}
+charger();
+</script>
+</body>
+</html>
